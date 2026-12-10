@@ -89,7 +89,7 @@ The largest thing left would be a better draft model. More training didn't help 
 
 ## Credits
 
-Ergorithm builds on mlx-serve, MLX, TensorFold's 3-bit weights and format, Ciru's layout for skipping zeros and Amazon's DSpark draft model, and takes ideas from other people's Ergo work. [CREDITS.md](CREDITS.md) says where each improvement came from, and [NOTICE](NOTICE) has the licences.
+Ergorithm builds on [mlx-serve](https://github.com/ddalcu/mlx-serve), [MLX](https://github.com/ml-explore/mlx), [TensorFold's 3-bit weights](https://huggingface.co/TensorFold/Ergo-TFQ-3.00) and [format](https://github.com/ashhart/TFQ), [Ciru's layout for skipping zeros](https://huggingface.co/ciruai/M5-Ultra-512-CVQ-Amazon-Ergo-1.1T) and [Amazon's DSpark draft model](https://huggingface.co/Amazon-FMR/Ergo-dspark), and takes ideas from other people's Ergo work. [CREDITS.md](CREDITS.md) says where each improvement came from, and [NOTICE](NOTICE) has the licences.
 
 ## More
 
