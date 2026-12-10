@@ -1,0 +1,250 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Snake</title>
+  <style>
+    body {
+      margin: 0;
+      min-height: 100vh;
+      display: grid;
+      place-items: center;
+      background: #0f172a;
+      color: #e2e8f0;
+      font-family: system-ui, sans-serif;
+    }
+
+    main {
+      text-align: center;
+    }
+
+    canvas {
+      display: block;
+      max-width: 90vw;
+      height: auto;
+      margin: 12px 0;
+      border: 3px solid #475569;
+      background: #020617;
+    }
+
+    #score {
+      font-size: 1.25rem;
+      font-weight: bold;
+    }
+
+    #status {
+      min-height: 1.5em;
+    }
+
+    button {
+      padding: 10px 20px;
+      border: 0;
+      border-radius: 6px;
+      background: #22c55e;
+      color: #052e16;
+      font-size: 1rem;
+      font-weight: bold;
+      cursor: pointer;
+    }
+
+    button:hover {
+      background: #4ade80;
+    }
+  </style>
+</head>
+<body>
+  <main>
+    <h1>Snake</h1>
+    <div id="score">Score: 0</div>
+    <canvas id="game" width="400" height="400">
+      Your browser does not support canvas.
+    </canvas>
+    <p id="status" aria-live="polite"></p>
+    <button id="restart" type="button">Restart</button>
+  </main>
+
+  <script>
+    const canvas = document.getElementById("game");
+    const ctx = canvas.getContext("2d");
+    const scoreElement = document.getElementById("score");
+    const statusElement = document.getElementById("status");
+    const restartButton = document.getElementById("restart");
+
+    const CELL_SIZE = 20;
+    const CELL_COUNT = canvas.width / CELL_SIZE;
+    const STEP_TIME = 100;
+
+    let snake;
+    let food;
+    let direction;
+    let queuedDirection;
+    let score;
+    let gameOver;
+    let started;
+    let gameLoop;
+
+    function resetGame() {
+      clearInterval(gameLoop);
+
+      snake = [
+        { x: 8, y: 10 },
+        { x: 7, y: 10 },
+        { x: 6, y: 10 }
+      ];
+
+      direction = { x: 1, y: 0 };
+      queuedDirection = direction;
+      score = 0;
+      gameOver = false;
+      started = false;
+
+      scoreElement.textContent = "Score: 0";
+      statusElement.textContent = "Press an arrow key to start.";
+
+      placeFood();
+      draw();
+      gameLoop = setInterval(tick, STEP_TIME);
+    }
+
+    function placeFood() {
+      const emptyCells = [];
+
+      for (let y = 0; y < CELL_COUNT; y++) {
+        for (let x = 0; x < CELL_COUNT; x++) {
+          if (!snake.some(segment => segment.x === x && segment.y === y)) {
+            emptyCells.push({ x, y });
+          }
+        }
+      }
+
+      if (emptyCells.length === 0) {
+        food = null;
+        endGame("You win!");
+        return;
+      }
+
+      food = emptyCells[Math.floor(Math.random() * emptyCells.length)];
+    }
+
+    function tick() {
+      if (gameOver || !started) return;
+
+      direction = queuedDirection;
+
+      const head = {
+        x: snake[0].x + direction.x,
+        y: snake[0].y + direction.y
+      };
+
+      const hitWall =
+        head.x < 0 || head.x >= CELL_COUNT ||
+        head.y < 0 || head.y >= CELL_COUNT;
+
+      if (hitWall) {
+        endGame("Game over!");
+        return;
+      }
+
+      const eating = food && head.x === food.x && head.y === food.y;
+
+      // The tail moves away on non-eating turns, so its current cell is safe.
+      const bodyToCheck = eating ? snake : snake.slice(0, -1);
+      const hitSelf = bodyToCheck.some(
+        segment => segment.x === head.x && segment.y === head.y
+      );
+
+      if (hitSelf) {
+        endGame("Game over!");
+        return;
+      }
+
+      snake.unshift(head);
+
+      if (eating) {
+        score++;
+        scoreElement.textContent = `Score: ${score}`;
+        placeFood();
+        if (gameOver) return;
+      } else {
+        snake.pop();
+      }
+
+      draw();
+    }
+
+    function endGame(message) {
+      gameOver = true;
+      clearInterval(gameLoop);
+      statusElement.textContent =
+        `${message} Final score: ${score}. Press Restart to play again.`;
+      draw();
+    }
+
+    function draw() {
+      ctx.fillStyle = "#020617";
+      ctx.fillRect(0, 0, canvas.width, canvas.height);
+
+      if (food) {
+        ctx.fillStyle = "#ef4444";
+        ctx.fillRect(
+          food.x * CELL_SIZE + 2,
+          food.y * CELL_SIZE + 2,
+          CELL_SIZE - 4,
+          CELL_SIZE - 4
+        );
+      }
+
+      snake.forEach((segment, index) => {
+        ctx.fillStyle = index === 0 ? "#86efac" : "#22c55e";
+        ctx.fillRect(
+          segment.x * CELL_SIZE + 1,
+          segment.y * CELL_SIZE + 1,
+          CELL_SIZE - 2,
+          CELL_SIZE - 2
+        );
+      });
+
+      if (gameOver) {
+        ctx.fillStyle = "rgba(0, 0, 0, 0.65)";
+        ctx.fillRect(0, 0, canvas.width, canvas.height);
+        ctx.fillStyle = "#ffffff";
+        ctx.font = "bold 32px system-ui";
+        ctx.textAlign = "center";
+        ctx.fillText("Game Over", canvas.width / 2, canvas.height / 2);
+      }
+    }
+
+    const keyDirections = {
+      ArrowUp: { x: 0, y: -1 },
+      ArrowDown: { x: 0, y: 1 },
+      ArrowLeft: { x: -1, y: 0 },
+      ArrowRight: { x: 1, y: 0 }
+    };
+
+    document.addEventListener("keydown", event => {
+      const newDirection = keyDirections[event.key];
+      if (!newDirection) return;
+
+      event.preventDefault();
+      if (gameOver) return;
+
+      const reversing =
+        newDirection.x === -direction.x &&
+        newDirection.y === -direction.y;
+
+      if (reversing) return;
+
+      queuedDirection = newDirection;
+
+      if (!started) {
+        started = true;
+        statusElement.textContent = "Use the arrow keys to move.";
+      }
+    });
+
+    restartButton.addEventListener("click", resetGame);
+    resetGame();
+  </script>
+</body>
+</html>

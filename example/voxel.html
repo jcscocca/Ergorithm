@@ -1,0 +1,1011 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Voxel Hills</title>
+<style>
+  html,body{margin:0;width:100%;height:100%;overflow:hidden;background:#101522;
+    font-family:system-ui,sans-serif;color:white}
+  canvas{display:block;width:100%;height:100%}
+  #help,#stats{position:fixed;top:12px;z-index:2;pointer-events:none;
+    font-size:13px;line-height:1.5;text-shadow:0 2px 3px #000;white-space:pre}
+  #help{left:14px}
+  #stats{right:14px;text-align:right}
+  #crosshair{position:fixed;left:50%;top:50%;width:18px;height:18px;
+    transform:translate(-50%,-50%);pointer-events:none;z-index:3}
+  #crosshair:before,#crosshair:after{content:"";position:absolute;background:#fff;
+    box-shadow:0 0 2px #000}
+  #crosshair:before{left:8px;top:1px;width:2px;height:16px}
+  #crosshair:after{left:1px;top:8px;width:16px;height:2px}
+  #hotbar{position:fixed;bottom:18px;left:50%;transform:translateX(-50%);
+    display:flex;gap:5px;z-index:3;pointer-events:none}
+  .slot{width:70px;height:52px;box-sizing:border-box;border:2px solid #ffffff55;
+    background:#17202bdd;border-radius:4px;text-align:center;font-size:11px;
+    padding-top:4px;text-shadow:0 1px 2px #000}
+  .slot.selected{border-color:white;background:#415069ee;transform:translateY(-4px)}
+  .slot b{display:block;font-size:11px;color:#ddd}
+  .swatch{display:inline-block;width:12px;height:12px;margin-right:4px;
+    vertical-align:-2px;border:1px solid #ffffff66}
+  #lock{position:fixed;inset:0;z-index:10;display:flex;align-items:center;
+    justify-content:center;background:#080d18aa;cursor:pointer;text-align:center}
+  #lock.hidden{display:none}
+  #lock .panel{padding:30px 42px;border:1px solid #ffffff44;border-radius:12px;
+    background:#152033ee;box-shadow:0 15px 60px #0008;max-width:560px}
+  #lock h1{margin:0 0 8px;font-size:38px;letter-spacing:2px}
+  #lock p{line-height:1.7;color:#d5deeb}
+  #play{display:inline-block;margin-top:12px;padding:10px 28px;background:#65a844;
+    border-radius:5px;font-weight:700;font-size:18px}
+  kbd{background:#ffffff18;border:1px solid #ffffff44;border-radius:3px;padding:1px 5px}
+</style>
+</head>
+<body>
+<canvas id="game"></canvas>
+
+<div id="help">WASD move   Shift sprint   Space jump/swim
+Left click break   Right click place
+1–7 / wheel select block   Esc pause</div>
+<div id="stats"></div>
+<div id="crosshair"></div>
+<div id="hotbar"></div>
+
+<div id="lock">
+  <div class="panel">
+    <h1>VOXEL HILLS</h1>
+    <p>Explore procedural hills, forests, lakes and underground caves.<br>
+       The world has a four-minute day/night cycle.</p>
+    <p><kbd>W A S D</kbd> walk &nbsp; <kbd>Space</kbd> jump/swim &nbsp;
+       <kbd>Shift</kbd> sprint<br>
+       Mouse look &nbsp; Left-click break &nbsp; Right-click place</p>
+    <div id="play">Click to play</div>
+  </div>
+</div>
+
+<script>
+"use strict";
+
+// -------------------------------------------------------------------------
+// WebGL setup
+// -------------------------------------------------------------------------
+
+const canvas = document.getElementById("game");
+const gl = canvas.getContext("webgl", {antialias:true, alpha:false});
+
+if (!gl) {
+  document.querySelector("#lock .panel").innerHTML =
+    "<h1>WebGL unavailable</h1><p>This game needs a browser with WebGL enabled.</p>";
+  throw new Error("WebGL unavailable");
+}
+
+const clamp = (x,a,b) => Math.max(a,Math.min(b,x));
+const lerp = (a,b,t) => a+(b-a)*t;
+const dot = (a,b) => a[0]*b[0]+a[1]*b[1]+a[2]*b[2];
+const cross = (a,b) => [
+  a[1]*b[2]-a[2]*b[1],
+  a[2]*b[0]-a[0]*b[2],
+  a[0]*b[1]-a[1]*b[0]
+];
+function normalize(v) {
+  const l = Math.hypot(v[0],v[1],v[2]) || 1;
+  return [v[0]/l,v[1]/l,v[2]/l];
+}
+
+function compileShader(type, source) {
+  const shader = gl.createShader(type);
+  gl.shaderSource(shader, source);
+  gl.compileShader(shader);
+  if (!gl.getShaderParameter(shader, gl.COMPILE_STATUS)) {
+    throw new Error(gl.getShaderInfoLog(shader));
+  }
+  return shader;
+}
+
+function makeProgram(vertexSource, fragmentSource) {
+  const program = gl.createProgram();
+  gl.attachShader(program, compileShader(gl.VERTEX_SHADER, vertexSource));
+  gl.attachShader(program, compileShader(gl.FRAGMENT_SHADER, fragmentSource));
+  gl.linkProgram(program);
+  if (!gl.getProgramParameter(program, gl.LINK_STATUS)) {
+    throw new Error(gl.getProgramInfoLog(program));
+  }
+  return program;
+}
+
+const main = {
+  program: makeProgram(`
+    attribute vec3 aPosition;
+    attribute vec3 aNormal;
+    attribute vec2 aUV;
+
+    uniform mat4 uProjection;
+    uniform mat4 uView;
+    uniform vec3 uSunDirection;
+    uniform vec3 uEye;
+    uniform float uDaylight;
+
+    varying vec2 vUV;
+    varying float vLight;
+    varying float vFog;
+
+    void main() {
+      gl_Position = uProjection * uView * vec4(aPosition, 1.0);
+      vUV = aUV;
+
+      float diffuse = max(dot(normalize(aNormal),
+                             normalize(uSunDirection)), 0.0);
+      vLight = min(1.0, 0.30 + uDaylight * (0.25 + 0.75 * diffuse));
+      vFog = smoothstep(45.0, 100.0, distance(aPosition, uEye));
+    }
+  `, `
+    precision mediump float;
+
+    uniform sampler2D uAtlas;
+    uniform vec3 uFogColor;
+    uniform float uAlpha;
+
+    varying vec2 vUV;
+    varying float vLight;
+    varying float vFog;
+
+    void main() {
+      vec3 color = texture2D(uAtlas, vUV).rgb * vLight;
+      color = mix(color, uFogColor, vFog);
+      gl_FragColor = vec4(color, uAlpha);
+    }
+  `)
+};
+
+main.aPosition = gl.getAttribLocation(main.program, "aPosition");
+main.aNormal = gl.getAttribLocation(main.program, "aNormal");
+main.aUV = gl.getAttribLocation(main.program, "aUV");
+
+for (const name of [
+  "uProjection","uView","uSunDirection","uEye","uDaylight",
+  "uAtlas","uFogColor","uAlpha"
+]) {
+  main[name] = gl.getUniformLocation(main.program, name);
+}
+
+const lineProgram = {
+  program: makeProgram(`
+    attribute vec3 aPosition;
+    uniform mat4 uProjection;
+    uniform mat4 uView;
+    uniform vec3 uBlock;
+
+    void main() {
+      vec3 p = aPosition * 1.003 + uBlock - vec3(0.0015);
+      gl_Position = uProjection * uView * vec4(p, 1.0);
+    }
+  `, `
+    precision mediump float;
+    void main() {
+      gl_FragColor = vec4(0.03, 0.03, 0.03, 1.0);
+    }
+  `)
+};
+
+lineProgram.aPosition = gl.getAttribLocation(lineProgram.program, "aPosition");
+lineProgram.uProjection = gl.getUniformLocation(lineProgram.program, "uProjection");
+lineProgram.uView = gl.getUniformLocation(lineProgram.program, "uView");
+lineProgram.uBlock = gl.getUniformLocation(lineProgram.program, "uBlock");
+
+// -------------------------------------------------------------------------
+// Procedural pixel-texture atlas: 4x4 tiles, each 16x16 pixels
+// -------------------------------------------------------------------------
+
+const TILE = 16;
+const ATLAS_SIZE = 64;
+const atlas = new Uint8Array(ATLAS_SIZE * ATLAS_SIZE * 4);
+let randomState = 0x12345678;
+
+function rnd() {
+  randomState = (Math.imul(randomState,1664525) + 1013904223) | 0;
+  return (randomState >>> 0) / 4294967296;
+}
+
+function setPixel(tile,x,y,color) {
+  const tx = (tile % 4) * TILE;
+  const ty = Math.floor(tile / 4) * TILE;
+  const i = ((ty+y)*ATLAS_SIZE + tx+x) * 4;
+  atlas[i]   = clamp(color[0]|0,0,255);
+  atlas[i+1] = clamp(color[1]|0,0,255);
+  atlas[i+2] = clamp(color[2]|0,0,255);
+  atlas[i+3] = 255;
+}
+
+function varied(color,amount=20) {
+  const d = (rnd()-0.5)*amount;
+  return [color[0]+d,color[1]+d,color[2]+d];
+}
+
+function paintTile(tile,fn) {
+  for (let y=0;y<TILE;y++) {
+    for (let x=0;x<TILE;x++) setPixel(tile,x,y,fn(x,y));
+  }
+}
+
+paintTile(0, () => varied([88,158,62],32));                    // Grass top
+paintTile(1, (x,y) => {                                        // Grass side
+  const edge = 3 + ((x*7)%5===0 ? 1 : 0);
+  return y < edge ? varied([85,153,59],28) : varied([128,91,55],25);
+});
+paintTile(2, () => varied([128,91,55],28));                    // Dirt
+paintTile(3, () => varied([126,128,130],30));                  // Stone
+paintTile(4, () => varied([211,199,150],20));                  // Sand
+paintTile(5, x => varied(x%5===0 ? [82,57,32] : [112,76,40],18)); // Bark
+paintTile(6, (x,y) => {                                        // Log rings
+  const ring = Math.floor(Math.hypot(x-7.5,y-7.5)) % 3;
+  return varied(ring===0 ? [104,72,39] : [157,119,66],12);
+});
+paintTile(7, () => varied(rnd()<0.2 ? [36,91,38] : [53,125,48],30)); // Leaves
+paintTile(8, (x,y) => varied([48,112+((y%4)*5),190],16));      // Water
+paintTile(9, (x,y) => {                                        // Bricks
+  const mortar = y%4===0 || (x+((y>>2)%2)*4)%8===0;
+  return mortar ? varied([174,164,148],10) : varied([157,70,52],18);
+});
+paintTile(10,(x,y) => varied(y%4===0 ? [119,83,45] : [164,123,70],15));
+paintTile(11,() => varied([105,105,105],40));
+
+const texture = gl.createTexture();
+gl.bindTexture(gl.TEXTURE_2D, texture);
+gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA,ATLAS_SIZE,ATLAS_SIZE,0,
+              gl.RGBA,gl.UNSIGNED_BYTE,atlas);
+gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MIN_FILTER,gl.NEAREST);
+gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MAG_FILTER,gl.NEAREST);
+gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_WRAP_S,gl.CLAMP_TO_EDGE);
+gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_WRAP_T,gl.CLAMP_TO_EDGE);
+
+const tileUV = [];
+for (let tile=0;tile<16;tile++) {
+  const col = tile%4;
+  const row = Math.floor(tile/4);
+  const pad = 0.02;
+  const u0 = (col*TILE+pad)/ATLAS_SIZE;
+  const u1 = ((col+1)*TILE-pad)/ATLAS_SIZE;
+  const v0 = (row*TILE+pad)/ATLAS_SIZE;
+  const v1 = ((row+1)*TILE-pad)/ATLAS_SIZE;
+  tileUV[tile] = [[u0,v1],[u0,v0],[u1,v0],[u1,v1]];
+}
+
+// -------------------------------------------------------------------------
+// Blocks and deterministic terrain generation
+// -------------------------------------------------------------------------
+
+const SX=96, SY=48, SZ=96;
+const SEA=12;
+const AIR=0, GRASS=1, DIRT=2, STONE=3, SAND=4;
+const LOG=5, LEAVES=6, BRICK=7, WATER=8;
+
+const world = new Uint8Array(SX*SY*SZ);
+const heights = new Int16Array(SX*SZ);
+
+const blockDefs = {
+  1:{name:"Grass",color:"#62a544"},
+  2:{name:"Dirt",color:"#855d39"},
+  3:{name:"Stone",color:"#818385"},
+  4:{name:"Sand",color:"#d4c790"},
+  5:{name:"Wood",color:"#79522d"},
+  6:{name:"Leaves",color:"#3c873d"},
+  7:{name:"Brick",color:"#a34d3a"},
+  8:{name:"Water",color:"#3c82c8"}
+};
+
+function inBounds(x,y,z) {
+  return x>=0 && x<SX && y>=0 && y<SY && z>=0 && z<SZ;
+}
+
+function getBlock(x,y,z) {
+  if (y<0 || x<0 || x>=SX || z<0 || z>=SZ) return STONE;
+  if (y>=SY) return AIR;
+  return world[x + SX*(z + SZ*y)];
+}
+
+function setBlock(x,y,z,id) {
+  if (inBounds(x,y,z)) world[x + SX*(z + SZ*y)] = id;
+}
+
+const isSolid = id => id!==AIR && id!==WATER;
+
+function hash3(x,y,z) {
+  let h = Math.imul(x,374761393) ^
+          Math.imul(y,668265263) ^
+          Math.imul(z,1442695041) ^ 0x85ebca6b;
+  h = Math.imul(h ^ (h>>>13),1274126177);
+  h ^= h>>>16;
+  return (h>>>0)/4294967296;
+}
+
+const fade = t => t*t*(3-2*t);
+
+function noise2(x,z,scale) {
+  x/=scale; z/=scale;
+  const xi=Math.floor(x), zi=Math.floor(z);
+  const u=fade(x-xi), v=fade(z-zi);
+
+  const a=lerp(hash3(xi,19,zi),hash3(xi+1,19,zi),u);
+  const b=lerp(hash3(xi,19,zi+1),hash3(xi+1,19,zi+1),u);
+  return lerp(a,b,v);
+}
+
+function noise3(x,y,z,scale) {
+  x/=scale; y/=scale; z/=scale;
+  const xi=Math.floor(x), yi=Math.floor(y), zi=Math.floor(z);
+  const u=fade(x-xi), v=fade(y-yi), w=fade(z-zi);
+
+  function layer(yy) {
+    const a=lerp(hash3(xi,yy,zi),hash3(xi+1,yy,zi),u);
+    const b=lerp(hash3(xi,yy,zi+1),hash3(xi+1,yy,zi+1),u);
+    return lerp(a,b,v);
+  }
+  return lerp(layer(yi),layer(yi+1),w);
+}
+
+function generateWorld() {
+  // Hills, beaches and seabed.
+  for (let z=0;z<SZ;z++) {
+    for (let x=0;x<SX;x++) {
+      const broad = noise2(x,z,52);
+      const detail = noise2(x+137,z-91,17);
+      const h = Math.floor(5 + broad*20 + detail*6);
+      heights[x+SX*z] = h;
+
+      for (let y=0;y<=h;y++) {
+        let id;
+
+        if (y===h) {
+          id = h<=SEA+2 ? SAND : GRASS;
+        } else if (y>=h-3) {
+          id = h<=SEA+2 ? SAND : DIRT;
+        } else {
+          id = STONE;
+        }
+
+        // Three-dimensional noise produces underground chambers and tunnels.
+        if (y>1 && y<h-2) {
+          const cave = noise3(x,y,z,13)*0.72 +
+                       noise3(x+53,y-21,z+71,6)*0.28;
+          if (cave>0.64) id=AIR;
+        }
+
+        setBlock(x,y,z,id);
+      }
+
+      for (let y=h+1;y<=SEA;y++) setBlock(x,y,z,WATER);
+    }
+  }
+
+  // A guaranteed winding cave, plus noise caves throughout the world.
+  for (let x=3;x<SX-3;x++) {
+    const cz = Math.floor(SZ*0.5 + Math.sin(x*0.19)*7);
+    const cy = Math.floor(7 + Math.sin(x*0.11)*3);
+
+    for (let dx=-2;dx<=2;dx++) {
+      for (let dy=-2;dy<=2;dy++) {
+        for (let dz=-2;dz<=2;dz++) {
+          if (dx*dx + dy*dy*1.3 + dz*dz < 5.5 && cy+dy>1) {
+            setBlock(x+dx,cy+dy,cz+dz,AIR);
+          }
+        }
+      }
+    }
+  }
+
+  // Trees.
+  for (let z=3;z<SZ-3;z++) {
+    for (let x=3;x<SX-3;x++) {
+      const h=heights[x+SX*z];
+
+      if (h<=SEA+1 || getBlock(x,h,z)!==GRASS) continue;
+      if (hash3(x,7,z)<0.992) continue;
+      if (Math.hypot(x-SX/2,z-SZ/2)<4) continue;
+
+      const trunk=4+Math.floor(hash3(x,99,z)*3);
+      if (h+trunk+2>=SY) continue;
+
+      for (let y=h+1;y<=h+trunk;y++) setBlock(x,y,z,LOG);
+
+      for (let y=h+trunk-2;y<=h+trunk+1;y++) {
+        const radius=y>=h+trunk ? 1 : 2;
+
+        for (let dx=-radius;dx<=radius;dx++) {
+          for (let dz=-radius;dz<=radius;dz++) {
+            if (Math.abs(dx)===radius && Math.abs(dz)===radius &&
+                hash3(x+dx,y,z+dz)>0.45) continue;
+
+            if (getBlock(x+dx,y,z+dz)===AIR) {
+              setBlock(x+dx,y,z+dz,LEAVES);
+            }
+          }
+        }
+      }
+    }
+  }
+
+  // Find a dry spawn point close to the center.
+  let best=Infinity;
+  const spawn={x:SX>>1,z:SZ>>1};
+
+  for (let z=2;z<SZ-2;z++) {
+    for (let x=2;x<SX-2;x++) {
+      if (heights[x+SX*z]<=SEA+1) continue;
+      const d=(x-SX/2)**2+(z-SZ/2)**2;
+      if (d<best) {
+        best=d;
+        spawn.x=x;
+        spawn.z=z;
+      }
+    }
+  }
+
+  return spawn;
+}
+
+// -------------------------------------------------------------------------
+// Visible-face voxel meshing
+// -------------------------------------------------------------------------
+
+const FACES = [
+  {n:[ 1,0,0],v:[[1,0,0],[1,1,0],[1,1,1],[1,0,1]]},
+  {n:[-1,0,0],v:[[0,0,1],[0,1,1],[0,1,0],[0,0,0]]},
+  {n:[0, 1,0],v:[[0,1,1],[1,1,1],[1,1,0],[0,1,0]]},
+  {n:[0,-1,0],v:[[0,0,0],[1,0,0],[1,0,1],[0,0,1]]},
+  {n:[0,0, 1],v:[[1,0,1],[1,1,1],[0,1,1],[0,0,1]]},
+  {n:[0,0,-1],v:[[0,0,0],[0,1,0],[1,1,0],[1,0,0]]}
+];
+
+const TRIANGLE_ORDER=[0,1,2,0,2,3];
+let solidMesh=null;
+let waterMesh=null;
+
+function tileForFace(id,face) {
+  if (id===GRASS) return face===2 ? 0 : face===3 ? 2 : 1;
+  if (id===LOG) return face===2 || face===3 ? 6 : 5;
+
+  return {
+    [DIRT]:2,
+    [STONE]:3,
+    [SAND]:4,
+    [LEAVES]:7,
+    [BRICK]:9,
+    [WATER]:8
+  }[id] ?? 3;
+}
+
+function uploadMesh(vertices) {
+  const buffer=gl.createBuffer();
+  gl.bindBuffer(gl.ARRAY_BUFFER,buffer);
+  gl.bufferData(gl.ARRAY_BUFFER,new Float32Array(vertices),gl.STATIC_DRAW);
+  return {buffer,count:vertices.length/8};
+}
+
+function buildWorldMesh() {
+  const solidVertices=[];
+  const waterVertices=[];
+
+  for (let y=0;y<SY;y++) {
+    for (let z=0;z<SZ;z++) {
+      for (let x=0;x<SX;x++) {
+        const id=getBlock(x,y,z);
+        if (id===AIR) continue;
+
+        const output=id===WATER ? waterVertices : solidVertices;
+
+        for (let f=0;f<6;f++) {
+          const face=FACES[f];
+          const nx=x+face.n[0], ny=y+face.n[1], nz=z+face.n[2];
+          const neighbor=getBlock(nx,ny,nz);
+
+          const visible = id===WATER
+            ? neighbor===AIR
+            : neighbor===AIR || neighbor===WATER;
+
+          if (!visible) continue;
+
+          const uv=tileUV[tileForFace(id,f)];
+
+          for (const index of TRIANGLE_ORDER) {
+            const corner=face.v[index];
+            output.push(
+              x+corner[0],y+corner[1],z+corner[2],
+              face.n[0],face.n[1],face.n[2],
+              uv[index][0],uv[index][1]
+            );
+          }
+        }
+      }
+    }
+  }
+
+  if (solidMesh) gl.deleteBuffer(solidMesh.buffer);
+  if (waterMesh) gl.deleteBuffer(waterMesh.buffer);
+
+  solidMesh=uploadMesh(solidVertices);
+  waterMesh=uploadMesh(waterVertices);
+}
+
+// -------------------------------------------------------------------------
+// Player, collision and interaction
+// -------------------------------------------------------------------------
+
+const player={
+  pos:[0,0,0],
+  vy:0,
+  yaw:0,
+  pitch:0,
+  onGround:false
+};
+
+const spawnPoint=generateWorld();
+
+function respawn() {
+  const x=spawnPoint.x, z=spawnPoint.z;
+  let y=SY-2;
+
+  while (y>0 && !isSolid(getBlock(x,y,z))) y--;
+
+  player.pos=[x+0.5,y+1.01,z+0.5];
+  player.vy=0;
+}
+respawn();
+
+function getEye() {
+  return [player.pos[0],player.pos[1]+1.62,player.pos[2]];
+}
+
+function getLookDir() {
+  const cp=Math.cos(player.pitch);
+  return [
+    cp*Math.sin(player.yaw),
+    Math.sin(player.pitch),
+    -cp*Math.cos(player.yaw)
+  ];
+}
+
+function moveAxis(axis,amount) {
+  if (!amount) return;
+
+  const p=player.pos;
+  const radius=0.3, height=1.8, epsilon=0.0001;
+  p[axis]+=amount;
+
+  const minX=Math.floor(p[0]-radius), maxX=Math.floor(p[0]+radius);
+  const minY=Math.floor(p[1]),       maxY=Math.floor(p[1]+height);
+  const minZ=Math.floor(p[2]-radius), maxZ=Math.floor(p[2]+radius);
+
+  for (let y=minY;y<=maxY;y++) {
+    for (let z=minZ;z<=maxZ;z++) {
+      for (let x=minX;x<=maxX;x++) {
+        if (!isSolid(getBlock(x,y,z))) continue;
+
+        if (axis===0) {
+          p[0]=amount>0
+            ? Math.min(p[0],x-radius-epsilon)
+            : Math.max(p[0],x+1+radius+epsilon);
+        } else if (axis===2) {
+          p[2]=amount>0
+            ? Math.min(p[2],z-radius-epsilon)
+            : Math.max(p[2],z+1+radius+epsilon);
+        } else {
+          if (amount>0) {
+            p[1]=Math.min(p[1],y-height-epsilon);
+          } else {
+            p[1]=Math.max(p[1],y+1+epsilon);
+            player.onGround=true;
+          }
+          player.vy=0;
+        }
+      }
+    }
+  }
+}
+
+const keys=Object.create(null);
+
+function updatePlayer(dt) {
+  const p=player.pos;
+
+  const inWater =
+    getBlock(Math.floor(p[0]),Math.floor(p[1]+0.4),Math.floor(p[2]))===WATER ||
+    getBlock(Math.floor(p[0]),Math.floor(p[1]+1.5),Math.floor(p[2]))===WATER;
+
+  const forward=[Math.sin(player.yaw),0,-Math.cos(player.yaw)];
+  const right=[Math.cos(player.yaw),0,Math.sin(player.yaw)];
+
+  const front=(keys.KeyW?1:0)-(keys.KeyS?1:0);
+  const side=(keys.KeyD?1:0)-(keys.KeyA?1:0);
+
+  let dx=forward[0]*front+right[0]*side;
+  let dz=forward[2]*front+right[2]*side;
+  const length=Math.hypot(dx,dz);
+
+  if (length>0) {
+    dx/=length;
+    dz/=length;
+  }
+
+  let speed=keys.ShiftLeft || keys.ShiftRight ? 7.2 : 4.8;
+  if (inWater) speed=3.2;
+
+  moveAxis(0,dx*speed*dt);
+  moveAxis(2,dz*speed*dt);
+
+  if (inWater) {
+    player.vy-=5*dt;
+    player.vy*=Math.pow(0.82,dt*60);
+    if (keys.Space) player.vy=3.8;
+    player.vy=clamp(player.vy,-4,4);
+  } else {
+    if (keys.Space && player.onGround) player.vy=8.5;
+    player.vy=Math.max(player.vy-24*dt,-35);
+  }
+
+  player.onGround=false;
+  moveAxis(1,player.vy*dt);
+
+  if (player.pos[1]<-10) respawn();
+}
+
+// Amanatides-Woo voxel raycast.
+function raycast(maxDistance=6) {
+  const o=getEye(), d=getLookDir();
+
+  let x=Math.floor(o[0]), y=Math.floor(o[1]), z=Math.floor(o[2]);
+
+  const stepX=d[0]>0?1:d[0]<0?-1:0;
+  const stepY=d[1]>0?1:d[1]<0?-1:0;
+  const stepZ=d[2]>0?1:d[2]<0?-1:0;
+
+  const deltaX=stepX===0?Infinity:Math.abs(1/d[0]);
+  const deltaY=stepY===0?Infinity:Math.abs(1/d[1]);
+  const deltaZ=stepZ===0?Infinity:Math.abs(1/d[2]);
+
+  let maxX=stepX===0?Infinity:(x+(stepX>0?1:0)-o[0])/d[0];
+  let maxY=stepY===0?Infinity:(y+(stepY>0?1:0)-o[1])/d[1];
+  let maxZ=stepZ===0?Infinity:(z+(stepZ>0?1:0)-o[2])/d[2];
+
+  let nx=0,ny=0,nz=0,distance=0;
+
+  for (let i=0;i<128;i++) {
+    if (!inBounds(x,y,z)) return null;
+
+    const id=getBlock(x,y,z);
+    if (id!==AIR && id!==WATER) {
+      return {x,y,z,id,normal:[nx,ny,nz]};
+    }
+
+    if (maxX<maxY && maxX<maxZ) {
+      x+=stepX;
+      distance=maxX;
+      maxX+=deltaX;
+      nx=-stepX; ny=0; nz=0;
+    } else if (maxY<maxZ) {
+      y+=stepY;
+      distance=maxY;
+      maxY+=deltaY;
+      nx=0; ny=-stepY; nz=0;
+    } else {
+      z+=stepZ;
+      distance=maxZ;
+      maxZ+=deltaZ;
+      nx=0; ny=0; nz=-stepZ;
+    }
+
+    if (distance>maxDistance) return null;
+  }
+
+  return null;
+}
+
+function blockIntersectsPlayer(x,y,z) {
+  const p=player.pos, r=0.3;
+  return p[0]+r>x && p[0]-r<x+1 &&
+         p[1]+1.8>y && p[1]<y+1 &&
+         p[2]+r>z && p[2]-r<z+1;
+}
+
+const hotbarBlocks=[GRASS,DIRT,STONE,SAND,LOG,LEAVES,BRICK];
+let selected=0;
+
+function editBlock(place) {
+  const hit=raycast();
+  if (!hit) return;
+
+  if (!place) {
+    if (hit.y===0) return; // Preserve the bottom world layer.
+    setBlock(hit.x,hit.y,hit.z,AIR);
+  } else {
+    const x=hit.x+hit.normal[0];
+    const y=hit.y+hit.normal[1];
+    const z=hit.z+hit.normal[2];
+
+    if (!inBounds(x,y,z)) return;
+
+    const old=getBlock(x,y,z);
+    if (old!==AIR && old!==WATER) return;
+    if (blockIntersectsPlayer(x,y,z)) return;
+
+    setBlock(x,y,z,hotbarBlocks[selected]);
+  }
+
+  buildWorldMesh();
+}
+
+// -------------------------------------------------------------------------
+// Matrices
+// -------------------------------------------------------------------------
+
+function perspective(fov,aspect,near,far) {
+  const f=1/Math.tan(fov/2);
+  const nf=1/(near-far);
+
+  return new Float32Array([
+    f/aspect,0,0,0,
+    0,f,0,0,
+    0,0,(far+near)*nf,-1,
+    0,0,2*far*near*nf,0
+  ]);
+}
+
+function lookAt(eye,center,up) {
+  const z=normalize([
+    eye[0]-center[0],
+    eye[1]-center[1],
+    eye[2]-center[2]
+  ]);
+  const x=normalize(cross(up,z));
+  const y=cross(z,x);
+
+  return new Float32Array([
+    x[0],y[0],z[0],0,
+    x[1],y[1],z[1],0,
+    x[2],y[2],z[2],0,
+    -dot(x,eye),-dot(y,eye),-dot(z,eye),1
+  ]);
+}
+
+// Selection wireframe.
+const cubeEdges=[
+  0,0,0, 1,0,0,  1,0,0, 1,0,1,  1,0,1, 0,0,1,  0,0,1, 0,0,0,
+  0,1,0, 1,1,0,  1,1,0, 1,1,1,  1,1,1, 0,1,1,  0,1,1, 0,1,0,
+  0,0,0, 0,1,0,  1,0,0, 1,1,0,  1,0,1, 1,1,1,  0,0,1, 0,1,1
+];
+
+const lineBuffer=gl.createBuffer();
+gl.bindBuffer(gl.ARRAY_BUFFER,lineBuffer);
+gl.bufferData(gl.ARRAY_BUFFER,new Float32Array(cubeEdges),gl.STATIC_DRAW);
+
+// -------------------------------------------------------------------------
+// UI and input
+// -------------------------------------------------------------------------
+
+const hotbarElement=document.getElementById("hotbar");
+const statsElement=document.getElementById("stats");
+const lockElement=document.getElementById("lock");
+
+function updateHotbar() {
+  hotbarElement.innerHTML="";
+
+  hotbarBlocks.forEach((id,i)=>{
+    const def=blockDefs[id];
+    const slot=document.createElement("div");
+    slot.className="slot"+(i===selected?" selected":"");
+    slot.innerHTML=
+      `<b>${i+1}</b><span class="swatch" style="background:${def.color}"></span>${def.name}`;
+    hotbarElement.appendChild(slot);
+  });
+}
+updateHotbar();
+
+lockElement.addEventListener("click",()=>canvas.requestPointerLock());
+canvas.addEventListener("click",()=>{
+  if (document.pointerLockElement!==canvas) canvas.requestPointerLock();
+});
+
+document.addEventListener("pointerlockchange",()=>{
+  const locked=document.pointerLockElement===canvas;
+  lockElement.classList.toggle("hidden",locked);
+
+  if (!locked) {
+    for (const key in keys) keys[key]=false;
+  }
+});
+
+document.addEventListener("mousemove",event=>{
+  if (document.pointerLockElement!==canvas) return;
+
+  player.yaw+=event.movementX*0.0022;
+  player.pitch-=event.movementY*0.0022;
+  player.pitch=clamp(player.pitch,-1.55,1.55);
+});
+
+document.addEventListener("mousedown",event=>{
+  if (document.pointerLockElement!==canvas) return;
+
+  if (event.button===0) editBlock(false);
+  if (event.button===2) editBlock(true);
+});
+
+document.addEventListener("contextmenu",event=>event.preventDefault());
+
+document.addEventListener("keydown",event=>{
+  keys[event.code]=true;
+
+  if (["Space","KeyW","KeyA","KeyS","KeyD"].includes(event.code)) {
+    event.preventDefault();
+  }
+
+  if (event.code.startsWith("Digit")) {
+    const n=Number(event.code.slice(5));
+    if (n>=1 && n<=hotbarBlocks.length) {
+      selected=n-1;
+      updateHotbar();
+    }
+  }
+});
+
+document.addEventListener("keyup",event=>keys[event.code]=false);
+window.addEventListener("blur",()=>{
+  for (const key in keys) keys[key]=false;
+});
+
+document.addEventListener("wheel",event=>{
+  if (document.pointerLockElement!==canvas) return;
+  event.preventDefault();
+
+  selected=(selected+(event.deltaY>0?1:-1)+hotbarBlocks.length)%hotbarBlocks.length;
+  updateHotbar();
+},{passive:false});
+
+// -------------------------------------------------------------------------
+// Rendering and main loop
+// -------------------------------------------------------------------------
+
+function resize() {
+  const dpr=Math.min(window.devicePixelRatio||1,2);
+  const width=Math.floor(innerWidth*dpr);
+  const height=Math.floor(innerHeight*dpr);
+
+  if (canvas.width!==width || canvas.height!==height) {
+    canvas.width=width;
+    canvas.height=height;
+    gl.viewport(0,0,width,height);
+  }
+}
+
+function drawMesh(mesh,alpha) {
+  gl.bindBuffer(gl.ARRAY_BUFFER,mesh.buffer);
+
+  gl.enableVertexAttribArray(main.aPosition);
+  gl.enableVertexAttribArray(main.aNormal);
+  gl.enableVertexAttribArray(main.aUV);
+
+  gl.vertexAttribPointer(main.aPosition,3,gl.FLOAT,false,32,0);
+  gl.vertexAttribPointer(main.aNormal,3,gl.FLOAT,false,32,12);
+  gl.vertexAttribPointer(main.aUV,2,gl.FLOAT,false,32,24);
+
+  gl.uniform1f(main.uAlpha,alpha);
+  gl.drawArrays(gl.TRIANGLES,0,mesh.count);
+}
+
+gl.enable(gl.DEPTH_TEST);
+gl.depthFunc(gl.LEQUAL);
+gl.disable(gl.CULL_FACE);
+
+buildWorldMesh();
+
+let worldTime=0.13; // Morning; 0=sunrise, .25=noon, .5=sunset, .75=midnight.
+let previous=performance.now();
+let lastStats=0;
+let currentHit=null;
+let projection,view;
+
+function frame(now) {
+  resize();
+
+  const dt=Math.min(0.05,Math.max(0,(now-previous)/1000));
+  previous=now;
+  worldTime=(worldTime+dt/240)%1;
+
+  if (document.pointerLockElement===canvas) {
+    // Small physics steps prevent tunneling through blocks.
+    let remaining=dt;
+    while (remaining>0) {
+      const step=Math.min(remaining,1/60);
+      updatePlayer(step);
+      remaining-=step;
+    }
+  }
+
+  const eye=getEye();
+  const direction=getLookDir();
+
+  projection=perspective(
+    75*Math.PI/180,
+    canvas.width/canvas.height,
+    0.05,
+    180
+  );
+
+  view=lookAt(
+    eye,
+    [eye[0]+direction[0],eye[1]+direction[1],eye[2]+direction[2]],
+    [0,1,0]
+  );
+
+  currentHit=raycast();
+
+  const angle=worldTime*Math.PI*2;
+  const sun=normalize([Math.cos(angle),Math.sin(angle),0.35]);
+
+  let daylight=clamp((sun[1]+0.12)/0.35,0,1);
+  daylight=daylight*daylight*(3-2*daylight);
+
+  const sky=[
+    lerp(0.012,0.53,daylight),
+    lerp(0.018,0.73,daylight),
+    lerp(0.055,0.93,daylight)
+  ];
+
+  // Warm the horizon near sunrise and sunset.
+  const sunset=Math.max(0,1-Math.abs(sun[1])/0.28);
+  sky[0]+=sunset*0.12;
+  sky[1]+=sunset*0.035;
+
+  gl.clearColor(sky[0],sky[1],sky[2],1);
+  gl.clear(gl.COLOR_BUFFER_BIT|gl.DEPTH_BUFFER_BIT);
+
+  gl.useProgram(main.program);
+  gl.uniformMatrix4fv(main.uProjection,false,projection);
+  gl.uniformMatrix4fv(main.uView,false,view);
+  gl.uniform3fv(main.uSunDirection,sun);
+  gl.uniform3fv(main.uEye,eye);
+  gl.uniform1f(main.uDaylight,daylight);
+  gl.uniform3fv(main.uFogColor,sky);
+
+  gl.activeTexture(gl.TEXTURE0);
+  gl.bindTexture(gl.TEXTURE_2D,texture);
+  gl.uniform1i(main.uAtlas,0);
+
+  drawMesh(solidMesh,1);
+
+  gl.enable(gl.BLEND);
+  gl.blendFunc(gl.SRC_ALPHA,gl.ONE_MINUS_SRC_ALPHA);
+  gl.depthMask(false);
+  drawMesh(waterMesh,0.64);
+  gl.depthMask(true);
+  gl.disable(gl.BLEND);
+
+  if (currentHit) {
+    gl.useProgram(lineProgram.program);
+    gl.uniformMatrix4fv(lineProgram.uProjection,false,projection);
+    gl.uniformMatrix4fv(lineProgram.uView,false,view);
+    gl.uniform3f(lineProgram.uBlock,currentHit.x,currentHit.y,currentHit.z);
+
+    gl.bindBuffer(gl.ARRAY_BUFFER,lineBuffer);
+    gl.enableVertexAttribArray(lineProgram.aPosition);
+    gl.vertexAttribPointer(lineProgram.aPosition,3,gl.FLOAT,false,0,0);
+    gl.drawArrays(gl.LINES,0,24);
+  }
+
+  if (now-lastStats>100) {
+    lastStats=now;
+
+    const hour=(worldTime*24+6)%24;
+    const hh=String(Math.floor(hour)).padStart(2,"0");
+    const mm=String(Math.floor((hour%1)*60)).padStart(2,"0");
+    const period=daylight>0.2 ? "Day" : "Night";
+
+    statsElement.textContent=
+      `${period}  ${hh}:${mm}\n`+
+      `XYZ ${player.pos[0].toFixed(1)}  ${player.pos[1].toFixed(1)}  ${player.pos[2].toFixed(1)}`+
+      (currentHit ? `\nTarget: ${blockDefs[currentHit.id].name}` : "");
+  }
+
+  requestAnimationFrame(frame);
+}
+
+requestAnimationFrame(frame);
+</script>
+</body>
+</html>

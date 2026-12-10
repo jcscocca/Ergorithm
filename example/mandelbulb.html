@@ -1,0 +1,1544 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Aether — Mandelbulb Explorer</title>
+<style>
+  :root {
+    color-scheme: dark;
+    --ink: #f2f0ff;
+    --muted: rgba(225, 224, 246, .55);
+    --line: rgba(255, 255, 255, .11);
+    --violet: #a89bff;
+    --cyan: #79d9ff;
+  }
+
+  * { box-sizing: border-box; }
+
+  html, body {
+    width: 100%;
+    height: 100%;
+    margin: 0;
+    overflow: hidden;
+    background: #03040a;
+    color: var(--ink);
+    font-family: Inter, ui-sans-serif, -apple-system, BlinkMacSystemFont,
+                 "Segoe UI", sans-serif;
+  }
+
+  canvas {
+    position: fixed;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    display: block;
+    touch-action: none;
+    cursor: crosshair;
+  }
+
+  button, input { font: inherit; }
+
+  .ui {
+    position: fixed;
+    inset: 0;
+    z-index: 5;
+    pointer-events: none;
+  }
+
+  .panel {
+    position: absolute;
+    top: 22px;
+    left: 22px;
+    width: 306px;
+    max-height: calc(100vh - 44px);
+    overflow: auto;
+    padding: 23px 23px 17px;
+    pointer-events: auto;
+    border: 1px solid var(--line);
+    border-radius: 22px;
+    background:
+      linear-gradient(145deg, rgba(22, 21, 43, .79), rgba(7, 9, 21, .67));
+    box-shadow:
+      0 24px 80px rgba(0, 0, 0, .42),
+      inset 0 1px 0 rgba(255, 255, 255, .055);
+    backdrop-filter: blur(20px) saturate(135%);
+    -webkit-backdrop-filter: blur(20px) saturate(135%);
+    scrollbar-width: thin;
+    scrollbar-color: rgba(255,255,255,.16) transparent;
+    transition: opacity .35s ease, transform .35s ease;
+  }
+
+  .panel::-webkit-scrollbar { width: 4px; }
+  .panel::-webkit-scrollbar-thumb {
+    background: rgba(255,255,255,.16);
+    border-radius: 4px;
+  }
+
+  .eyebrow {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    margin-bottom: 11px;
+    color: rgba(213, 210, 242, .54);
+    font-size: 9px;
+    font-weight: 650;
+    letter-spacing: .22em;
+  }
+
+  .eyebrow::before {
+    content: "";
+    width: 17px;
+    height: 1px;
+    background: linear-gradient(90deg, var(--violet), var(--cyan));
+    box-shadow: 0 0 8px rgba(142, 158, 255, .65);
+  }
+
+  h1 {
+    margin: 0;
+    font-size: 28px;
+    line-height: 1.08;
+    font-weight: 330;
+    letter-spacing: -.045em;
+  }
+
+  h1 em {
+    display: block;
+    margin-top: 5px;
+    color: rgba(224, 222, 248, .56);
+    font-size: 15px;
+    font-weight: 350;
+    letter-spacing: .02em;
+  }
+
+  .intro {
+    margin: 14px 0 19px;
+    color: var(--muted);
+    font-size: 11px;
+    line-height: 1.65;
+  }
+
+  .section-title {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    margin: 16px 0 12px;
+    color: rgba(221, 218, 246, .38);
+    font-size: 8px;
+    font-weight: 700;
+    letter-spacing: .23em;
+  }
+
+  .section-title::after {
+    content: "";
+    height: 1px;
+    flex: 1;
+    background: rgba(255,255,255,.075);
+  }
+
+  .control { margin: 0 0 14px; }
+
+  .control-head {
+    display: flex;
+    align-items: baseline;
+    justify-content: space-between;
+    margin-bottom: 7px;
+  }
+
+  .control label {
+    color: rgba(239, 237, 255, .79);
+    font-size: 11px;
+    font-weight: 450;
+    letter-spacing: .015em;
+  }
+
+  .control output {
+    color: rgba(196, 199, 235, .7);
+    font-family: "SFMono-Regular", Consolas, "Liberation Mono", monospace;
+    font-size: 10px;
+    font-variant-numeric: tabular-nums;
+  }
+
+  input[type="range"] {
+    --p: 50%;
+    width: 100%;
+    height: 12px;
+    margin: 0;
+    padding: 0;
+    display: block;
+    appearance: none;
+    -webkit-appearance: none;
+    background: transparent;
+    cursor: ew-resize;
+  }
+
+  input[type="range"]::-webkit-slider-runnable-track {
+    height: 2px;
+    border-radius: 3px;
+    background: linear-gradient(
+      90deg,
+      #a89bff 0,
+      #79d9ff var(--p),
+      rgba(255,255,255,.12) var(--p),
+      rgba(255,255,255,.12) 100%
+    );
+  }
+
+  input[type="range"]::-webkit-slider-thumb {
+    width: 10px;
+    height: 10px;
+    margin-top: -4px;
+    appearance: none;
+    -webkit-appearance: none;
+    border: 1px solid rgba(255,255,255,.8);
+    border-radius: 50%;
+    background: #dcd8ff;
+    box-shadow: 0 0 0 3px rgba(158,145,255,.1), 0 0 12px rgba(121,217,255,.32);
+    transition: transform .15s ease;
+  }
+
+  input[type="range"]:hover::-webkit-slider-thumb { transform: scale(1.2); }
+
+  input[type="range"]::-moz-range-track {
+    height: 2px;
+    border-radius: 3px;
+    background: rgba(255,255,255,.12);
+  }
+
+  input[type="range"]::-moz-range-progress {
+    height: 2px;
+    background: linear-gradient(90deg, #a89bff, #79d9ff);
+  }
+
+  input[type="range"]::-moz-range-thumb {
+    width: 9px;
+    height: 9px;
+    border: 1px solid rgba(255,255,255,.8);
+    border-radius: 50%;
+    background: #dcd8ff;
+    box-shadow: 0 0 12px rgba(121,217,255,.32);
+  }
+
+  .actions {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 8px;
+    margin-top: 18px;
+  }
+
+  .actions button, .fly {
+    border: 1px solid rgba(255,255,255,.11);
+    color: rgba(239,237,255,.75);
+    background: rgba(255,255,255,.045);
+    transition: background .2s, border-color .2s, color .2s, transform .2s;
+  }
+
+  .actions button {
+    min-height: 34px;
+    padding: 8px 10px;
+    border-radius: 10px;
+    font-size: 10px;
+    cursor: pointer;
+  }
+
+  .actions button:hover, .fly:hover {
+    color: white;
+    border-color: rgba(167,157,255,.38);
+    background: rgba(151,137,255,.11);
+  }
+
+  .actions button:active, .fly:active { transform: scale(.97); }
+
+  #drift.active {
+    color: #cfc8ff;
+    border-color: rgba(167,157,255,.24);
+    background: rgba(151,137,255,.09);
+  }
+
+  .meta {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    margin-top: 14px;
+    padding-top: 12px;
+    border-top: 1px solid rgba(255,255,255,.065);
+    color: rgba(213,214,239,.35);
+    font-family: "SFMono-Regular", Consolas, monospace;
+    font-size: 8px;
+    letter-spacing: .05em;
+  }
+
+  .live {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+  }
+
+  .live::before {
+    content: "";
+    width: 4px;
+    height: 4px;
+    border-radius: 50%;
+    background: #83f6cf;
+    box-shadow: 0 0 7px #83f6cf;
+  }
+
+  .icon-button {
+    position: absolute;
+    top: 13px;
+    right: 13px;
+    width: 26px;
+    height: 26px;
+    padding: 0;
+    border: 0;
+    border-radius: 50%;
+    color: rgba(255,255,255,.34);
+    background: transparent;
+    font-size: 18px;
+    font-weight: 200;
+    line-height: 24px;
+    cursor: pointer;
+  }
+
+  .icon-button:hover {
+    color: white;
+    background: rgba(255,255,255,.07);
+  }
+
+  .brandmark {
+    position: absolute;
+    top: 25px;
+    right: 27px;
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    color: rgba(227,227,248,.38);
+    font-size: 8px;
+    letter-spacing: .18em;
+    text-align: right;
+  }
+
+  .brandmark .dot {
+    width: 5px;
+    height: 5px;
+    border-radius: 50%;
+    background: #9b8cff;
+    box-shadow: 0 0 12px #9b8cff;
+  }
+
+  #mode {
+    display: block;
+    margin-top: 6px;
+    color: rgba(227,227,248,.23);
+    font-size: 7px;
+  }
+
+  .hint {
+    position: absolute;
+    left: 50%;
+    bottom: 23px;
+    transform: translateX(-50%);
+    padding: 9px 15px;
+    border: 1px solid rgba(255,255,255,.065);
+    border-radius: 30px;
+    color: rgba(230,230,249,.42);
+    background: rgba(5,6,15,.38);
+    backdrop-filter: blur(8px);
+    font-size: 9px;
+    letter-spacing: .035em;
+    white-space: nowrap;
+  }
+
+  .hint b {
+    color: rgba(238,236,255,.72);
+    font-weight: 550;
+  }
+
+  .fly {
+    position: absolute;
+    right: 25px;
+    bottom: 22px;
+    min-height: 38px;
+    padding: 0 16px;
+    pointer-events: auto;
+    border-radius: 20px;
+    backdrop-filter: blur(10px);
+    font-size: 10px;
+    letter-spacing: .025em;
+    cursor: pointer;
+  }
+
+  .fly span {
+    display: inline-block;
+    margin-left: 9px;
+    color: #aeeaff;
+  }
+
+  .reticle {
+    position: absolute;
+    left: 50%;
+    top: 50%;
+    width: 13px;
+    height: 13px;
+    transform: translate(-50%, -50%);
+    border: 1px solid rgba(255,255,255,.22);
+    border-radius: 50%;
+    opacity: 0;
+    transition: opacity .25s;
+  }
+
+  .reticle::after {
+    content: "";
+    position: absolute;
+    left: 5px;
+    top: 5px;
+    width: 1px;
+    height: 1px;
+    border-radius: 50%;
+    background: white;
+    box-shadow: 0 0 5px white;
+  }
+
+  body.flying .reticle { opacity: 1; }
+  body.flying .fly { opacity: 0; pointer-events: none; }
+  body.flying canvas { cursor: none; }
+
+  #reveal {
+    position: fixed;
+    z-index: 12;
+    left: 20px;
+    top: 20px;
+    width: 42px;
+    height: 42px;
+    border: 1px solid rgba(255,255,255,.13);
+    border-radius: 50%;
+    color: #d8d2ff;
+    background: rgba(13,13,29,.68);
+    backdrop-filter: blur(12px);
+    box-shadow: 0 8px 30px rgba(0,0,0,.3);
+    opacity: 0;
+    pointer-events: none;
+    cursor: pointer;
+    transition: opacity .3s, transform .3s;
+  }
+
+  body.panel-hidden .panel {
+    opacity: 0;
+    transform: translateX(-18px);
+    pointer-events: none;
+  }
+
+  body.panel-hidden #reveal {
+    opacity: 1;
+    pointer-events: auto;
+  }
+
+  #toast {
+    position: fixed;
+    z-index: 15;
+    left: 50%;
+    bottom: 77px;
+    transform: translate(-50%, 8px);
+    padding: 9px 14px;
+    border: 1px solid rgba(255,255,255,.1);
+    border-radius: 12px;
+    color: rgba(241,240,255,.82);
+    background: rgba(10,10,25,.74);
+    backdrop-filter: blur(12px);
+    font-size: 10px;
+    letter-spacing: .025em;
+    opacity: 0;
+    pointer-events: none;
+    transition: opacity .25s, transform .25s;
+  }
+
+  #toast.show {
+    opacity: 1;
+    transform: translate(-50%, 0);
+  }
+
+  #loading {
+    position: fixed;
+    inset: 0;
+    z-index: 30;
+    display: grid;
+    place-content: center;
+    justify-items: center;
+    gap: 18px;
+    background:
+      radial-gradient(circle at 50% 45%, #111127 0, #060711 42%, #03040a 75%);
+    transition: opacity .8s ease;
+  }
+
+  #loading.done {
+    opacity: 0;
+    pointer-events: none;
+  }
+
+  .loader-orbit {
+    position: relative;
+    width: 50px;
+    height: 50px;
+    border: 1px solid rgba(170,158,255,.18);
+    border-radius: 50%;
+    animation: spin 5s linear infinite;
+  }
+
+  .loader-orbit::before, .loader-orbit::after {
+    content: "";
+    position: absolute;
+    border-radius: 50%;
+  }
+
+  .loader-orbit::before {
+    inset: 8px;
+    border: 1px solid rgba(121,217,255,.28);
+  }
+
+  .loader-orbit::after {
+    left: 4px;
+    top: 7px;
+    width: 6px;
+    height: 6px;
+    background: #c6bcff;
+    box-shadow: 0 0 16px #9c8cff;
+  }
+
+  .loading-text {
+    color: rgba(228,226,249,.52);
+    font-size: 9px;
+    letter-spacing: .25em;
+    text-transform: uppercase;
+  }
+
+  .loading-line {
+    width: 120px;
+    height: 1px;
+    overflow: hidden;
+    background: rgba(255,255,255,.07);
+  }
+
+  .loading-line::after {
+    content: "";
+    display: block;
+    width: 45%;
+    height: 100%;
+    background: linear-gradient(90deg, transparent, #a89bff, #79d9ff, transparent);
+    animation: load 1.3s ease-in-out infinite;
+  }
+
+  .error {
+    max-width: 520px;
+    padding: 24px;
+    color: #ffc7d4;
+    font: 12px/1.6 Consolas, monospace;
+    white-space: pre-wrap;
+  }
+
+  @keyframes spin { to { transform: rotate(360deg); } }
+  @keyframes load {
+    from { transform: translateX(-110%); }
+    to { transform: translateX(330%); }
+  }
+
+  @media (max-width: 700px) {
+    .panel {
+      top: 12px;
+      left: 12px;
+      width: min(306px, calc(100vw - 24px));
+      max-height: calc(100vh - 86px);
+      padding: 20px;
+    }
+
+    .brandmark { top: 20px; right: 17px; }
+    .brandmark > span:first-child { display: none; }
+    .hint { display: none; }
+    .fly { right: 16px; bottom: 16px; }
+    #toast { bottom: 70px; }
+    #reveal { left: 14px; top: 14px; }
+  }
+
+  @media (max-height: 690px) and (min-width: 701px) {
+    .panel { padding-top: 18px; padding-bottom: 13px; }
+    .intro { display: none; }
+    .section-title { margin-top: 11px; margin-bottom: 8px; }
+    .control { margin-bottom: 10px; }
+    .actions { margin-top: 12px; }
+  }
+</style>
+</head>
+<body>
+<canvas id="gl" aria-label="Interactive three-dimensional Mandelbulb"></canvas>
+
+<div class="ui">
+  <aside class="panel" id="panel">
+    <button class="icon-button" id="hidePanel" aria-label="Hide controls">×</button>
+    <div class="eyebrow">PROCEDURAL ATLAS · 08</div>
+    <h1>Mandelbulb <em>Explorer</em></h1>
+    <p class="intro">
+      An infinite sculpture, carved by distance. Shape its mathematics,
+      then leave the panel behind and fly into the crevices.
+    </p>
+
+    <div class="section-title">MORPHOLOGY</div>
+
+    <div class="control">
+      <div class="control-head">
+        <label for="power">Power</label>
+        <output id="powerValue" for="power"></output>
+      </div>
+      <input id="power" type="range" min="2" max="14" step="0.01" value="8">
+    </div>
+
+    <div class="control">
+      <div class="control-head">
+        <label for="morph">Mutation</label>
+        <output id="morphValue" for="morph"></output>
+      </div>
+      <input id="morph" type="range" min="0" max="1" step="0.01" value="0.22">
+    </div>
+
+    <div class="control">
+      <div class="control-head">
+        <label for="julia">Julia drift</label>
+        <output id="juliaValue" for="julia"></output>
+      </div>
+      <input id="julia" type="range" min="0" max="0.65" step="0.01" value="0">
+    </div>
+
+    <div class="section-title">ATMOSPHERE</div>
+
+    <div class="control">
+      <div class="control-head">
+        <label for="hue">Iridescence</label>
+        <output id="hueValue" for="hue"></output>
+      </div>
+      <input id="hue" type="range" min="0" max="1" step="0.001" value="0.53">
+    </div>
+
+    <div class="control">
+      <div class="control-head">
+        <label for="glow">Glow</label>
+        <output id="glowValue" for="glow"></output>
+      </div>
+      <input id="glow" type="range" min="0" max="2" step="0.01" value="0.85">
+    </div>
+
+    <div class="actions">
+      <button id="drift" class="active" type="button">Drift · on</button>
+      <button id="reset" type="button">Reset view</button>
+    </div>
+
+    <div class="meta">
+      <span class="live"><span id="fps">—</span>&nbsp; FPS</span>
+      <span id="resolution">—</span>
+    </div>
+  </aside>
+
+  <div class="brandmark">
+    <span>REAL-TIME DISTANCE ESTIMATOR</span>
+    <span class="dot"></span>
+    <div>
+      WEBGL2
+      <span id="mode">CINEMATIC DRIFT</span>
+    </div>
+  </div>
+
+  <div class="hint" id="hint">
+    <b>W A S D</b> move &nbsp;·&nbsp; <b>Q E</b> down/up &nbsp;·&nbsp;
+    <b>Shift</b> boost &nbsp;·&nbsp; <b>Wheel</b> speed &nbsp;·&nbsp;
+    <b>R</b> reset &nbsp;·&nbsp; <b>H</b> hide
+  </div>
+
+  <button class="fly" id="fly" type="button">Enter flight <span>↗</span></button>
+  <div class="reticle"></div>
+</div>
+
+<button id="reveal" type="button" aria-label="Show controls">✦</button>
+<div id="toast"></div>
+
+<div id="loading">
+  <div class="loader-orbit"></div>
+  <div class="loading-text">Growing the infinite</div>
+  <div class="loading-line"></div>
+</div>
+
+<script>
+(() => {
+  "use strict";
+
+  const canvas = document.getElementById("gl");
+  const loading = document.getElementById("loading");
+  const toastEl = document.getElementById("toast");
+  const fpsEl = document.getElementById("fps");
+  const resEl = document.getElementById("resolution");
+  const modeEl = document.getElementById("mode");
+  const driftBtn = document.getElementById("drift");
+  const flyBtn = document.getElementById("fly");
+
+  function fail(message) {
+    loading.innerHTML = "";
+    const error = document.createElement("div");
+    error.className = "error";
+    error.textContent = message;
+    loading.appendChild(error);
+  }
+
+  const gl = canvas.getContext("webgl2", {
+    alpha: false,
+    antialias: false,
+    depth: false,
+    stencil: false,
+    powerPreference: "high-performance"
+  });
+
+  if (!gl) {
+    fail("This explorer requires WebGL2. Try a current version of Chrome, Edge, Firefox, or Safari.");
+    return;
+  }
+
+  const vertexSource = `#version 300 es
+  precision highp float;
+
+  void main() {
+    vec2 p = vec2(
+      float((gl_VertexID << 1) & 2),
+      float(gl_VertexID & 2)
+    );
+    gl_Position = vec4(p * 2.0 - 1.0, 0.0, 1.0);
+  }`;
+
+  const fragmentSource = `#version 300 es
+  precision highp float;
+  precision highp int;
+
+  out vec4 fragColor;
+
+  uniform vec2 uResolution;
+  uniform float uTime;
+  uniform vec3 uCamPos;
+  uniform vec3 uRight;
+  uniform vec3 uUp;
+  uniform vec3 uForward;
+  uniform float uPower;
+  uniform float uMorph;
+  uniform float uJulia;
+  uniform float uHue;
+  uniform float uGlow;
+
+  const float PI = 3.14159265359;
+
+  float hash21(vec2 p) {
+    p = fract(p * vec2(123.34, 456.21));
+    p += dot(p, p + 45.32);
+    return fract(p.x * p.y);
+  }
+
+  vec3 palette(float t) {
+    return vec3(0.52) + vec3(0.48) *
+      cos(2.0 * PI * (vec3(t) + vec3(0.0, 0.33, 0.67)));
+  }
+
+  // xyz: orbit trap, w: conservative distance estimate
+  vec4 map(vec3 pos) {
+    vec3 z = pos;
+    vec3 orbit = vec3(10.0);
+    vec3 seed = mix(
+      pos,
+      vec3(-0.34, 0.37, 0.19),
+      uJulia
+    );
+
+    float dr = 1.0;
+    float r = 0.0;
+
+    for (int i = 0; i < 11; i++) {
+      r = length(z);
+      orbit = min(orbit, abs(z));
+
+      if (r > 4.0) break;
+
+      float sr = max(r, 0.000001);
+      float theta = acos(clamp(z.z / sr, -1.0, 1.0));
+      float phi = atan(z.y, z.x);
+
+      float warpedTheta = theta * uPower
+        + uMorph * 0.17 * sin(phi * 3.0 + z.z * 2.0);
+      float warpedPhi = phi * uPower
+        + uMorph * 0.28 * sin(theta * 2.0 - z.x * 2.5);
+
+      float zr = pow(sr, uPower);
+      dr = pow(sr, uPower - 1.0) * uPower * dr + 1.0;
+
+      z = zr * vec3(
+        sin(warpedTheta) * cos(warpedPhi),
+        sin(warpedTheta) * sin(warpedPhi),
+        cos(warpedTheta)
+      ) + seed;
+    }
+
+    orbit = min(orbit, abs(z));
+    r = length(z);
+
+    float distance = 0.5 * log(max(r, 0.000001)) * r / max(dr, 0.000001);
+    distance *= 0.86 - 0.16 * uMorph;
+
+    return vec4(distance, orbit);
+  }
+
+  vec3 background(vec3 rd) {
+    float horizon = pow(1.0 - abs(rd.y), 2.0);
+    vec3 col = mix(
+      vec3(0.0015, 0.0020, 0.0070),
+      vec3(0.0090, 0.0040, 0.0240),
+      horizon
+    );
+
+    float band = exp(
+      -7.0 * abs(dot(rd, normalize(vec3(-0.25, 0.92, 0.30))))
+    );
+    float cloud = 0.5 + 0.5 * sin(
+      rd.x * 23.0 + sin(rd.z * 17.0) * 1.7 + rd.y * 9.0
+    );
+    float cloud2 = 0.5 + 0.5 * sin(rd.z * 41.0 - rd.x * 12.0);
+
+    vec3 nebulaColor = mix(
+      vec3(0.12, 0.16, 0.40),
+      palette(uHue + 0.10),
+      0.35
+    );
+
+    col += band * nebulaColor * (0.012 + 0.026 * cloud)
+         * (0.45 + 0.55 * cloud2);
+
+    // Spherical star field.
+    vec2 skyUV = vec2(
+      atan(rd.z, rd.x) / (2.0 * PI) + 0.5,
+      asin(clamp(rd.y, -1.0, 1.0)) / PI + 0.5
+    );
+
+    vec2 grid = skyUV * vec2(1100.0, 550.0);
+    vec2 id = floor(grid);
+    vec2 gv = fract(grid) - 0.5;
+    float seed = hash21(id);
+    float star = (1.0 - smoothstep(0.0, 0.13, length(gv)))
+               * step(0.9955, seed);
+    float twinkle = 0.82 + 0.18 * sin(uTime * (0.5 + seed) + seed * 80.0);
+    vec3 starColor = mix(
+      vec3(0.52, 0.70, 1.0),
+      vec3(1.0, 0.77, 0.52),
+      hash21(id + vec2(7.1))
+    );
+
+    col += star * twinkle * starColor * 1.45;
+    return col;
+  }
+
+  vec3 getNormal(vec3 p, float e) {
+    vec2 k = vec2(1.0, -1.0);
+    return normalize(
+      k.xyy * map(p + k.xyy * e).x +
+      k.yyx * map(p + k.yyx * e).x +
+      k.yxy * map(p + k.yxy * e).x +
+      k.xxx * map(p + k.xxx * e).x
+    );
+  }
+
+  float ambientOcclusion(vec3 p, vec3 n) {
+    float occlusion = 0.0;
+    float scale = 1.0;
+
+    for (int i = 1; i <= 4; i++) {
+      float h = 0.008 + 0.019 * float(i);
+      float d = map(p + n * h).x;
+      occlusion += (h - d) * scale;
+      scale *= 0.68;
+    }
+
+    return clamp(1.0 - 2.2 * occlusion, 0.0, 1.0);
+  }
+
+  float softShadow(vec3 ro, vec3 rd) {
+    float result = 1.0;
+    float t = 0.015;
+    float previous = 100000.0;
+
+    for (int i = 0; i < 38; i++) {
+      float h = map(ro + rd * t).x;
+
+      if (h < 0.0004) return 0.035;
+
+      float y = h * h / (2.0 * previous);
+      float d = sqrt(max(h * h - y * y, 0.0));
+      result = min(result, 12.0 * d / max(0.0001, t - y));
+      previous = h;
+
+      t += clamp(h * 0.75, 0.002, 0.11);
+      if (t > 3.8) break;
+    }
+
+    return clamp(result, 0.035, 1.0);
+  }
+
+  vec3 aces(vec3 x) {
+    return clamp(
+      (x * (2.51 * x + 0.03)) /
+      (x * (2.43 * x + 0.59) + 0.14),
+      0.0, 1.0
+    );
+  }
+
+  void main() {
+    vec2 uv = (2.0 * gl_FragCoord.xy - uResolution.xy) / uResolution.y;
+    vec3 rd = normalize(
+      uForward * 1.8 + uRight * uv.x + uUp * uv.y
+    );
+    vec3 ro = uCamPos;
+    vec3 bg = background(rd);
+    vec3 col = bg;
+
+    // Bounding sphere avoids marching empty space.
+    float b = dot(ro, rd);
+    float c = dot(ro, ro) - 4.0;
+    float h = b * b - c;
+
+    if (h > 0.0) {
+      float sh = sqrt(h);
+      float farT = -b + sh;
+
+      if (farT > 0.0) {
+        float t = max(0.0, -b - sh);
+        float tMax = min(farT, 12.0);
+        float glow = 0.0;
+        float minD = 10.0;
+        float steps = 0.0;
+        bool hit = false;
+        vec3 orbit = vec3(0.0);
+
+        for (int i = 0; i < 128; i++) {
+          vec3 p = ro + rd * t;
+          vec4 m = map(p);
+          float d = m.x;
+          float ad = abs(d);
+          float epsilon = 0.00008 * max(1.0, t * 0.6);
+
+          minD = min(minD, ad);
+          glow += 0.018 * exp(-14.0 * ad) / (1.0 + 0.08 * t);
+          steps = float(i);
+
+          if (ad < epsilon) {
+            hit = true;
+            orbit = m.yzw;
+            break;
+          }
+
+          t += max(d * (0.84 - 0.14 * uMorph), epsilon * 0.5);
+          if (t > tMax) break;
+        }
+
+        vec3 glowColor = mix(
+          palette(uHue + 0.08),
+          vec3(0.25, 0.50, 1.0),
+          0.25
+        );
+
+        if (hit) {
+          vec3 p = ro + rd * t;
+          float normalEps = 0.00022 * max(1.0, t * 0.5);
+          vec3 n = getNormal(p, normalEps);
+          vec3 lightDir = normalize(vec3(-0.55, 0.78, 0.42));
+
+          float ao = ambientOcclusion(p, n);
+          float shadow = softShadow(p + n * normalEps * 3.0, lightDir);
+          float ndl = dot(n, lightDir);
+
+          float key = max(ndl, 0.0) * shadow;
+          float wrap = clamp((ndl + 0.35) / 1.35, 0.0, 1.0);
+          float sky = clamp(0.5 + 0.5 * n.y, 0.0, 1.0);
+          float bounce = max(
+            dot(n, normalize(vec3(-lightDir.x, 0.2, -lightDir.z))),
+            0.0
+          );
+          float fresnel = pow(
+            clamp(1.0 + dot(rd, n), 0.0, 1.0),
+            3.0
+          );
+
+          vec3 halfVector = normalize(lightDir - rd);
+          float specular = pow(max(dot(n, halfVector), 0.0), 64.0) * shadow;
+
+          float colorCoordinate = uHue
+            + 0.095 * orbit.x
+            + 0.055 * orbit.y
+            - 0.035 * orbit.z
+            + 0.018 * p.y;
+
+          vec3 base = palette(colorCoordinate);
+          float strata = 0.5 + 0.5 * sin(
+            38.0 * orbit.x - 17.0 * orbit.z + 9.0 * orbit.y
+          );
+          base *= 0.78 + 0.44 * pow(strata, 3.0);
+          base *= 0.72 + 0.28 * ao;
+
+          vec3 lighting = vec3(0.0);
+          lighting += base * vec3(1.25, 0.94, 0.72) * key * 2.2;
+          lighting += base * vec3(0.16, 0.29, 0.55)
+                    * (0.35 + 0.65 * wrap) * (0.4 + 0.6 * sky) * ao;
+          lighting += base * vec3(0.48, 0.16, 0.52) * bounce * 0.35;
+          lighting += vec3(1.0, 0.82, 0.58) * specular * 1.6;
+          lighting += palette(uHue + 0.16) * fresnel * (0.3 + 0.7 * ao);
+          lighting += background(reflect(rd, n)) * fresnel * 0.55;
+          lighting += base * 0.045;
+
+          float film = pow(
+            0.5 + 0.5 * cos(
+              2.0 * PI * (uHue + 0.1) + dot(n, rd) * 5.0
+            ),
+            3.0
+          );
+          lighting += palette(uHue + 0.28) * film * 0.08;
+
+          float fog = 1.0 - exp(-0.025 * max(0.0, t - 0.8));
+          col = mix(lighting, bg, clamp(fog, 0.0, 0.65));
+        }
+
+        float glowWeight = hit ? 0.30 : 0.50;
+        col += glowColor * min(glow, 2.4) * uGlow * glowWeight;
+        col += glowColor * exp(-9.0 * minD) * 0.03 * uGlow;
+        col += vec3(0.025, 0.012, 0.060)
+             * pow(steps / 128.0, 2.0) * uGlow;
+      }
+    }
+
+    col = aces(col * 1.22);
+    col = pow(col, vec3(1.0 / 2.2));
+
+    vec2 q = gl_FragCoord.xy / uResolution;
+    float vignette = pow(
+      clamp(16.0 * q.x * q.y * (1.0 - q.x) * (1.0 - q.y), 0.0, 1.0),
+      0.12
+    );
+    col *= 0.62 + 0.38 * vignette;
+
+    col += (hash21(gl_FragCoord.xy) - 0.5) / 255.0;
+    fragColor = vec4(col, 1.0);
+  }`;
+
+  function compileShader(type, source) {
+    const shader = gl.createShader(type);
+    gl.shaderSource(shader, source);
+    gl.compileShader(shader);
+
+    if (!gl.getShaderParameter(shader, gl.COMPILE_STATUS)) {
+      const log = gl.getShaderInfoLog(shader);
+      gl.deleteShader(shader);
+      throw new Error(log || "Unknown shader compilation error");
+    }
+    return shader;
+  }
+
+  let program;
+  try {
+    const vs = compileShader(gl.VERTEX_SHADER, vertexSource);
+    const fs = compileShader(gl.FRAGMENT_SHADER, fragmentSource);
+    program = gl.createProgram();
+    gl.attachShader(program, vs);
+    gl.attachShader(program, fs);
+    gl.linkProgram(program);
+
+    if (!gl.getProgramParameter(program, gl.LINK_STATUS)) {
+      throw new Error(gl.getProgramInfoLog(program) || "Program link failed");
+    }
+
+    gl.deleteShader(vs);
+    gl.deleteShader(fs);
+  } catch (error) {
+    fail("The fractal shader could not start:\n\n" + error.message);
+    throw error;
+  }
+
+  gl.useProgram(program);
+  gl.bindVertexArray(gl.createVertexArray());
+  gl.disable(gl.DEPTH_TEST);
+  gl.disable(gl.BLEND);
+
+  const U = {};
+  [
+    "uResolution", "uTime", "uCamPos", "uRight", "uUp", "uForward",
+    "uPower", "uMorph", "uJulia", "uHue", "uGlow"
+  ].forEach(name => {
+    U[name] = gl.getUniformLocation(program, name);
+  });
+
+  // Controls
+  const params = {
+    power: 8,
+    morph: 0.22,
+    julia: 0,
+    hue: 0.53,
+    glow: 0.85
+  };
+
+  Object.keys(params).forEach(key => {
+    const input = document.getElementById(key);
+    const output = document.getElementById(key + "Value");
+
+    function update() {
+      params[key] = parseFloat(input.value);
+      const digits = key === "hue" ? 3 : 2;
+      output.textContent = params[key].toFixed(digits);
+
+      const percent = 100 * (params[key] - parseFloat(input.min)) /
+        (parseFloat(input.max) - parseFloat(input.min));
+      input.style.setProperty("--p", percent + "%");
+    }
+
+    input.addEventListener("input", update);
+    update();
+  });
+
+  const clamp = (x, a, b) => Math.max(a, Math.min(b, x));
+  let toastTimer = 0;
+
+  function showToast(text) {
+    toastEl.textContent = text;
+    toastEl.classList.add("show");
+    clearTimeout(toastTimer);
+    toastTimer = setTimeout(() => toastEl.classList.remove("show"), 1700);
+  }
+
+  // Camera
+  let auto = true;
+  let autoAngle = 0.12;
+  let autoRadius = 2.85;
+  let autoHeight = 0.22;
+  let yaw = 0;
+  let pitch = 0;
+  let flySpeed = 0.60;
+  let touchFlight = false;
+  let lastBumpToast = 0;
+
+  const camera = {
+    pos: [0, 0.22, 2.85],
+    vel: [0, 0, 0]
+  };
+
+  function syncModeUI() {
+    const locked = document.pointerLockElement === canvas;
+    modeEl.textContent = locked
+      ? "MANUAL · CAPTURED"
+      : auto
+        ? "CINEMATIC DRIFT"
+        : touchFlight
+          ? "TOUCH FLIGHT"
+          : "MANUAL FLIGHT";
+
+    driftBtn.textContent = auto ? "Drift · on" : "Drift · off";
+    driftBtn.classList.toggle("active", auto);
+  }
+
+  function setAuto(value) {
+    auto = value;
+    camera.vel.fill(0);
+
+    if (auto) {
+      autoAngle = Math.atan2(camera.pos[0], camera.pos[2]);
+      autoRadius = Math.hypot(camera.pos[0], camera.pos[2]);
+      autoHeight = camera.pos[1];
+    }
+    syncModeUI();
+  }
+
+  function lookAtOrigin() {
+    const length = Math.hypot(...camera.pos) || 1;
+    const dx = -camera.pos[0] / length;
+    const dy = -camera.pos[1] / length;
+    const dz = -camera.pos[2] / length;
+    yaw = Math.atan2(dx, -dz);
+    pitch = Math.asin(clamp(dy, -1, 1));
+  }
+
+  function resetView(notify = true) {
+    auto = true;
+    autoAngle = 0.12;
+    autoRadius = 2.85;
+    autoHeight = 0.22;
+    camera.pos = [
+      Math.sin(autoAngle) * autoRadius,
+      autoHeight,
+      Math.cos(autoAngle) * autoRadius
+    ];
+    camera.vel.fill(0);
+    lookAtOrigin();
+    syncModeUI();
+    if (notify) showToast("Returned to the outer garden");
+  }
+
+  // CPU version of the distance estimator, used only as a soft proximity hull.
+  function fractalDistance(x, y, z) {
+    let zx = x, zy = y, zz = z;
+    const j = params.julia;
+    const cx = x + (-0.34 - x) * j;
+    const cy = y + (0.37 - y) * j;
+    const cz = z + (0.19 - z) * j;
+    const power = params.power;
+
+    let dr = 1;
+    let r = 0;
+
+    for (let i = 0; i < 11; i++) {
+      r = Math.hypot(zx, zy, zz);
+      if (r > 4) break;
+
+      const sr = Math.max(r, 0.000001);
+      const theta = Math.acos(clamp(zz / sr, -1, 1));
+      const phi = Math.atan2(zy, zx);
+
+      const th = theta * power
+        + params.morph * 0.17 * Math.sin(phi * 3 + zz * 2);
+      const ph = phi * power
+        + params.morph * 0.28 * Math.sin(theta * 2 - zx * 2.5);
+
+      const zr = Math.pow(sr, power);
+      dr = Math.pow(sr, power - 1) * power * dr + 1;
+
+      const sinTheta = Math.sin(th);
+      zx = zr * sinTheta * Math.cos(ph) + cx;
+      zy = zr * sinTheta * Math.sin(ph) + cy;
+      zz = zr * Math.cos(th) + cz;
+    }
+
+    const fr = Math.hypot(zx, zy, zz);
+    return 0.5 * Math.log(Math.max(fr, 0.000001)) * fr /
+      Math.max(dr, 0.000001) * (0.86 - 0.16 * params.morph);
+  }
+
+  const keys = Object.create(null);
+
+  function cameraBasis() {
+    const cp = Math.cos(pitch);
+    const forward = [
+      Math.sin(yaw) * cp,
+      Math.sin(pitch),
+      -Math.cos(yaw) * cp
+    ];
+    const right = [Math.cos(yaw), 0, Math.sin(yaw)];
+    const up = [
+      right[1] * forward[2] - right[2] * forward[1],
+      right[2] * forward[0] - right[0] * forward[2],
+      right[0] * forward[1] - right[1] * forward[0]
+    ];
+    return { forward, right, up };
+  }
+
+  function updateCamera(dt) {
+    if (auto) {
+      autoAngle += dt * 0.055;
+      autoRadius += (2.85 - autoRadius) * (1 - Math.exp(-dt * 0.7));
+
+      const targetHeight = 0.20 + Math.sin(autoAngle * 0.81) * 0.17;
+      autoHeight += (targetHeight - autoHeight) * (1 - Math.exp(-dt * 0.9));
+
+      camera.pos[0] = Math.sin(autoAngle) * autoRadius;
+      camera.pos[1] = autoHeight;
+      camera.pos[2] = Math.cos(autoAngle) * autoRadius;
+      lookAtOrigin();
+    }
+
+    let side = (keys.KeyD ? 1 : 0) - (keys.KeyA ? 1 : 0);
+    let vertical = (keys.KeyE ? 1 : 0) - (keys.KeyQ ? 1 : 0);
+    let forwardInput = (keys.KeyW ? 1 : 0) - (keys.KeyS ? 1 : 0);
+
+    if (touchFlight) forwardInput += 0.7;
+
+    const inputLength = Math.hypot(side, vertical, forwardInput);
+    const basis = cameraBasis();
+    const targetVelocity = [0, 0, 0];
+
+    if (inputLength > 0.001) {
+      if (auto) setAuto(false);
+
+      if (inputLength > 1) {
+        side /= inputLength;
+        vertical /= inputLength;
+        forwardInput /= inputLength;
+      }
+
+      const boost = (keys.ShiftLeft || keys.ShiftRight) ? 3.2 : 1;
+      const speed = flySpeed * boost;
+
+      targetVelocity[0] = (
+        basis.right[0] * side + basis.forward[0] * forwardInput
+      ) * speed;
+      targetVelocity[1] = (
+        vertical + basis.forward[1] * forwardInput
+      ) * speed;
+      targetVelocity[2] = (
+        basis.right[2] * side + basis.forward[2] * forwardInput
+      ) * speed;
+    }
+
+    const response = 1 - Math.exp(-dt * 7);
+    for (let i = 0; i < 3; i++) {
+      camera.vel[i] += (targetVelocity[i] - camera.vel[i]) * response;
+    }
+
+    if (Math.hypot(...camera.vel) < 0.000001) return;
+
+    const candidate = [
+      camera.pos[0] + camera.vel[0] * dt,
+      camera.pos[1] + camera.vel[1] * dt,
+      camera.pos[2] + camera.vel[2] * dt
+    ];
+
+    const candidateRadius = Math.hypot(...candidate);
+    let blocked = false;
+
+    if (candidateRadius < 2.3) {
+      const clearance = fractalDistance(...candidate);
+      blocked = clearance < 0.01;
+    }
+
+    if (!blocked) {
+      camera.pos = candidate;
+    } else {
+      camera.vel = camera.vel.map(v => v * 0.22);
+      const now = performance.now();
+      if (now - lastBumpToast > 2400) {
+        showToast("Surface proximity · steer along the hull or pull away");
+        lastBumpToast = now;
+      }
+    }
+  }
+
+  function enterFlight() {
+    setAuto(false);
+
+    if (!canvas.requestPointerLock) {
+      showToast("Mouse look unavailable · drag on touch or use the keyboard");
+      return;
+    }
+
+    try {
+      const request = canvas.requestPointerLock();
+      if (request && request.catch) {
+        request.catch(() => showToast("Click the scene to capture the mouse"));
+      }
+    } catch (_) {
+      showToast("Click the scene to capture the mouse");
+    }
+  }
+
+  const coarsePointer = matchMedia("(pointer: coarse)").matches;
+
+  flyBtn.addEventListener("click", () => {
+    if (coarsePointer) {
+      touchFlight = !touchFlight;
+      setAuto(false);
+      flyBtn.innerHTML = touchFlight
+        ? "Touch flight · on <span>●</span>"
+        : "Enter flight <span>↗</span>";
+      showToast(touchFlight
+        ? "Drag the scene to steer · tap the button to stop"
+        : "Touch flight paused");
+      syncModeUI();
+    } else {
+      enterFlight();
+    }
+  });
+
+  canvas.addEventListener("click", () => {
+    if (!coarsePointer && document.pointerLockElement !== canvas) {
+      enterFlight();
+    }
+  });
+
+  document.addEventListener("pointerlockchange", () => {
+    const locked = document.pointerLockElement === canvas;
+    document.body.classList.toggle("flying", locked);
+    if (locked) setAuto(false);
+
+    if (!coarsePointer) {
+      flyBtn.innerHTML = locked
+        ? "Flight active <span>●</span>"
+        : "Enter flight <span>↗</span>";
+    }
+    syncModeUI();
+  });
+
+  document.addEventListener("mousemove", event => {
+    if (document.pointerLockElement !== canvas) return;
+    yaw += event.movementX * 0.0021;
+    pitch -= event.movementY * 0.0021;
+    pitch = clamp(pitch, -1.52, 1.52);
+  });
+
+  let touchLook = null;
+
+  canvas.addEventListener("pointerdown", event => {
+    if (event.pointerType !== "touch") return;
+    setAuto(false);
+    touchLook = {
+      id: event.pointerId,
+      x: event.clientX,
+      y: event.clientY
+    };
+    canvas.setPointerCapture(event.pointerId);
+  });
+
+  canvas.addEventListener("pointermove", event => {
+    if (!touchLook || touchLook.id !== event.pointerId) return;
+    yaw += (event.clientX - touchLook.x) * 0.0045;
+    pitch -= (event.clientY - touchLook.y) * 0.0045;
+    pitch = clamp(pitch, -1.52, 1.52);
+    touchLook.x = event.clientX;
+    touchLook.y = event.clientY;
+  });
+
+  canvas.addEventListener("pointerup", event => {
+    if (touchLook && touchLook.id === event.pointerId) touchLook = null;
+  });
+
+  canvas.addEventListener("pointercancel", () => {
+    touchLook = null;
+  });
+
+  window.addEventListener("keydown", event => {
+    if (/INPUT|TEXTAREA/.test(event.target.tagName)) return;
+
+    keys[event.code] = true;
+
+    if (["KeyW", "KeyA", "KeyS", "KeyD", "KeyQ", "KeyE", "Space"]
+        .includes(event.code)) {
+      event.preventDefault();
+    }
+
+    if (event.code === "KeyR") resetView();
+    if (event.code === "KeyH") togglePanel();
+  });
+
+  window.addEventListener("keyup", event => {
+    keys[event.code] = false;
+  });
+
+  window.addEventListener("blur", () => {
+    Object.keys(keys).forEach(key => { keys[key] = false; });
+  });
+
+  window.addEventListener("wheel", event => {
+    if (event.target.closest && event.target.closest(".panel")) return;
+    flySpeed = clamp(flySpeed * Math.exp(-event.deltaY * 0.001), 0.06, 4);
+    showToast("Flight speed · " + flySpeed.toFixed(2) + " u/s");
+  }, { passive: true });
+
+  driftBtn.addEventListener("click", () => {
+    setAuto(!auto);
+    showToast(auto ? "Cinematic drift engaged" : "Manual flight engaged");
+  });
+
+  document.getElementById("reset").addEventListener("click", () => resetView());
+
+  function togglePanel(force) {
+    const shouldHide = typeof force === "boolean"
+      ? force
+      : !document.body.classList.contains("panel-hidden");
+    document.body.classList.toggle("panel-hidden", shouldHide);
+  }
+
+  document.getElementById("hidePanel").addEventListener("click", () => {
+    togglePanel(true);
+  });
+
+  document.getElementById("reveal").addEventListener("click", () => {
+    togglePanel(false);
+  });
+
+  // Resolution adapts downward on slower GPUs while preserving a soft,
+  // cinematic image. Resizing the window restores the native auto setting.
+  function computeScale() {
+    const dpr = Math.min(window.devicePixelRatio || 1, 1.35);
+    const pixelCap = Math.sqrt(
+      1000000 / Math.max(1, innerWidth * innerHeight)
+    );
+    return Math.max(0.4, Math.min(dpr, pixelCap));
+  }
+
+  let baseScale = computeScale();
+  let renderScale = baseScale;
+
+  function resize(resetQuality = false) {
+    if (resetQuality) {
+      baseScale = computeScale();
+      renderScale = baseScale;
+    }
+
+    canvas.width = Math.max(2, Math.floor(innerWidth * renderScale));
+    canvas.height = Math.max(2, Math.floor(innerHeight * renderScale));
+    gl.viewport(0, 0, canvas.width, canvas.height);
+    resEl.textContent = canvas.width + " × " + canvas.height;
+  }
+
+  window.addEventListener("resize", () => resize(true));
+  resize();
+  resetView(false);
+
+  let previousTime = performance.now();
+  let smoothDt = 0.016;
+  let elapsed = 0;
+  let fpsTimer = 0;
+  let adaptTimer = previousTime;
+  let firstFrame = true;
+
+  function frame(now) {
+    const rawDt = Math.max(0.0001, (now - previousTime) / 1000);
+    previousTime = now;
+
+    const dt = Math.min(rawDt, 0.05);
+    smoothDt = smoothDt * 0.92 + Math.min(rawDt, 0.2) * 0.08;
+    elapsed += dt;
+
+    updateCamera(dt);
+    const basis = cameraBasis();
+
+    gl.uniform2f(U.uResolution, canvas.width, canvas.height);
+    gl.uniform1f(U.uTime, elapsed);
+    gl.uniform3fv(U.uCamPos, camera.pos);
+    gl.uniform3fv(U.uRight, basis.right);
+    gl.uniform3fv(U.uUp, basis.up);
+    gl.uniform3fv(U.uForward, basis.forward);
+    gl.uniform1f(U.uPower, params.power);
+    gl.uniform1f(U.uMorph, params.morph);
+    gl.uniform1f(U.uJulia, params.julia);
+    gl.uniform1f(U.uHue, params.hue);
+    gl.uniform1f(U.uGlow, params.glow);
+
+    gl.drawArrays(gl.TRIANGLES, 0, 3);
+
+    if (firstFrame) {
+      firstFrame = false;
+      loading.classList.add("done");
+      setTimeout(() => loading.remove(), 900);
+    }
+
+    if (now - fpsTimer > 500) {
+      fpsEl.textContent = Math.min(999, Math.round(1 / smoothDt));
+      fpsTimer = now;
+    }
+
+    if (now - adaptTimer > 3500) {
+      if (smoothDt > 0.040 && renderScale > 0.43) {
+        renderScale = Math.max(0.42, renderScale * 0.84);
+        resize();
+      }
+      adaptTimer = now;
+    }
+
+    requestAnimationFrame(frame);
+  }
+
+  requestAnimationFrame(frame);
+})();
+</script>
+</body>
+</html>

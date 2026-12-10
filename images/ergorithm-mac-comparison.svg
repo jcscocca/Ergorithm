@@ -1,0 +1,71 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1000 812" width="1000" height="812" font-family="-apple-system, 'Segoe UI', Helvetica, Arial, sans-serif">
+<rect width="1000" height="812" fill="#F8FAFC"/>
+<rect width="1000" height="6" fill="#1D4ED8"/>
+<text x="32" y="52" font-size="28" font-weight="700" fill="#0F172A" text-anchor="start">Amazon's Ergo 1.1T on Macs: one request writing code</text>
+<text x="32" y="82" font-size="17" font-weight="400" fill="#475569" text-anchor="start">Tokens a second, as each project reports it (December 9, 2026)</text>
+<rect x="32" y="98" width="14" height="14" rx="3" fill="#1D4ED8"/>
+<text x="52" y="110" font-size="15" font-weight="400" fill="#475569" text-anchor="start">Ergorithm, with drafting</text>
+<rect x="260.4" y="98" width="14" height="14" rx="3" fill="#60A5FA"/>
+<text x="280.4" y="110" font-size="15" font-weight="400" fill="#475569" text-anchor="start">Ergorithm, without</text>
+<rect x="443.19999999999993" y="98" width="14" height="14" rx="3" fill="#334155"/>
+<text x="463.19999999999993" y="110" font-size="15" font-weight="400" fill="#475569" text-anchor="start">Others, with drafting</text>
+<rect x="648.8" y="98" width="14" height="14" rx="3" fill="#94A3B8"/>
+<text x="668.8" y="110" font-size="15" font-weight="400" fill="#475569" text-anchor="start">Others, without</text>
+<line x1="370.0" y1="126" x2="370.0" y2="720" stroke="#E2E8F0" stroke-width="1"/>
+<text x="370.0" y="744" font-size="15" font-weight="400" fill="#475569" text-anchor="middle">0</text>
+<line x1="502.0" y1="126" x2="502.0" y2="720" stroke="#E2E8F0" stroke-width="1"/>
+<text x="502.0" y="744" font-size="15" font-weight="400" fill="#475569" text-anchor="middle">20</text>
+<line x1="634.0" y1="126" x2="634.0" y2="720" stroke="#E2E8F0" stroke-width="1"/>
+<text x="634.0" y="744" font-size="15" font-weight="400" fill="#475569" text-anchor="middle">40</text>
+<line x1="766.0" y1="126" x2="766.0" y2="720" stroke="#E2E8F0" stroke-width="1"/>
+<text x="766.0" y="744" font-size="15" font-weight="400" fill="#475569" text-anchor="middle">60</text>
+<line x1="898.0" y1="126" x2="898.0" y2="720" stroke="#E2E8F0" stroke-width="1"/>
+<text x="898.0" y="744" font-size="15" font-weight="400" fill="#475569" text-anchor="middle">80</text>
+<text x="634.0" y="768" font-size="15" font-weight="400" fill="#475569" text-anchor="middle">tokens a second</text>
+<rect x="16" y="128" width="968" height="78" rx="10" fill="#EFF6FF" stroke="#93C5FD"/>
+<text x="32" y="156" font-size="19" font-weight="700" fill="#1D4ED8" text-anchor="start">Ergorithm (this repo)</text>
+<text x="32" y="178" font-size="14.5" font-weight="400" fill="#475569" text-anchor="start">2× 256 GB M5 Ultra (64-core) • ~3-bit</text>
+<text x="32" y="198" font-size="14.5" font-weight="700" fill="#1D4ED8" text-anchor="start">78 tok/s in all for 2 agents</text>
+<rect x="370" y="144" width="442.2" height="22" rx="4" fill="#1D4ED8"/>
+<text x="822.2" y="161.0" font-size="17" font-weight="700" fill="#1D4ED8" text-anchor="start">67.0</text>
+<rect x="370" y="172" width="217.79999999999998" height="16" rx="4" fill="#60A5FA"/>
+<text x="597.8" y="186.0" font-size="15" font-weight="400" fill="#1D4ED8" text-anchor="start">33.0</text>
+<text x="32" y="240" font-size="19" font-weight="700" fill="#0F172A" text-anchor="start">bot.dev (FITQ 1.0)</text>
+<text x="32" y="262" font-size="14.5" font-weight="400" fill="#475569" text-anchor="start">1× 512 GB M5 Ultra (80-core) • 3.31-bit</text>
+<text x="32" y="282" font-size="14.5" font-weight="400" fill="#475569" text-anchor="start">35 tok/s in all for 2 chats</text>
+<rect x="370" y="228" width="399.29999999999995" height="22" rx="4" fill="#334155"/>
+<text x="779.3" y="245.0" font-size="17" font-weight="700" fill="#0F172A" text-anchor="start">60.5</text>
+<rect x="370" y="256" width="165.66" height="16" rx="4" fill="#94A3B8"/>
+<text x="545.66" y="270.0" font-size="15" font-weight="400" fill="#0F172A" text-anchor="start">25.1</text>
+<text x="32" y="324" font-size="19" font-weight="700" fill="#0F172A" text-anchor="start">drowzeys (4-bit)</text>
+<text x="32" y="346" font-size="14.5" font-weight="400" fill="#475569" text-anchor="start">512 GB + 256 GB Macs • 4-bit MXFP4</text>
+<rect x="370" y="312" width="316.79999999999995" height="22" rx="4" fill="#334155"/>
+<text x="696.8" y="329.0" font-size="17" font-weight="700" fill="#0F172A" text-anchor="start">up to 48.0</text>
+<rect x="370" y="340" width="198.0" height="16" rx="4" fill="#94A3B8"/>
+<text x="578.0" y="354.0" font-size="15" font-weight="400" fill="#0F172A" text-anchor="start">30.0</text>
+<text x="32" y="408" font-size="19" font-weight="700" fill="#0F172A" text-anchor="start">BobClawblaw</text>
+<text x="32" y="430" font-size="14.5" font-weight="400" fill="#475569" text-anchor="start">2× 512 GB M5 Ultra • 4-bit EXL3</text>
+<rect x="370" y="396" width="264.0" height="22" rx="4" fill="#334155"/>
+<text x="644.0" y="413.0" font-size="17" font-weight="700" fill="#0F172A" text-anchor="start">33.0–40.0</text>
+<rect x="370" y="424" width="171.6" height="16" rx="4" fill="#94A3B8"/>
+<text x="551.6" y="438.0" font-size="15" font-weight="400" fill="#0F172A" text-anchor="start">26.0</text>
+<text x="32" y="492" font-size="19" font-weight="700" fill="#0F172A" text-anchor="start">drowzeys (3-bit)</text>
+<text x="32" y="514" font-size="14.5" font-weight="400" fill="#475569" text-anchor="start">512 GB + 256 GB Macs • ~3-bit TFQ</text>
+<rect x="370" y="480" width="257.4" height="22" rx="4" fill="#334155"/>
+<text x="637.4" y="497.0" font-size="17" font-weight="700" fill="#0F172A" text-anchor="start">up to 39.0</text>
+<rect x="370" y="508" width="151.79999999999998" height="16" rx="4" fill="#94A3B8"/>
+<text x="531.8" y="522.0" font-size="15" font-weight="400" fill="#0F172A" text-anchor="start">23.0</text>
+<text x="32" y="576" font-size="19" font-weight="700" fill="#0F172A" text-anchor="start">Jucee (GGUF)</text>
+<text x="32" y="598" font-size="14.5" font-weight="400" fill="#475569" text-anchor="start">256 GB Studio + 128 GB MacBook Pro • 2-bit</text>
+<rect x="370" y="564" width="217.79999999999998" height="22" rx="4" fill="#334155"/>
+<text x="597.8" y="581.0" font-size="17" font-weight="700" fill="#0F172A" text-anchor="start">~33.0 average</text>
+<rect x="370" y="592" width="112.19999999999999" height="16" rx="4" fill="#94A3B8"/>
+<text x="492.2" y="606.0" font-size="15" font-weight="400" fill="#0F172A" text-anchor="start">17.0</text>
+<text x="32" y="660" font-size="19" font-weight="700" fill="#0F172A" text-anchor="start">Ciru (CVQ)</text>
+<text x="32" y="682" font-size="14.5" font-weight="400" fill="#475569" text-anchor="start">1× 512 GB or 2× 256 GB M5 Ultra • 3.12-bit</text>
+<rect x="370" y="648" width="186.11999999999998" height="22" rx="4" fill="#334155"/>
+<text x="566.12" y="665.0" font-size="17" font-weight="700" fill="#0F172A" text-anchor="start">28.2</text>
+<rect x="370" y="676" width="145.2" height="16" rx="4" fill="#94A3B8"/>
+<text x="525.2" y="690.0" font-size="15" font-weight="400" fill="#0F172A" text-anchor="start">~22.0</text>
+<text x="32" y="796" font-size="14" font-weight="400" fill="#475569" text-anchor="start">Ergorithm measured at Ergo's own sampling (temperature 1.0, top-p 0.99). Others' tests and Macs differ.</text>
+</svg>

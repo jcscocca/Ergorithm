@@ -1,0 +1,1467 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>A Little Winter — WebGL Snow Globe</title>
+<style>
+  :root { color-scheme: dark; }
+  * { box-sizing: border-box; }
+  html, body { width: 100%; height: 100%; margin: 0; overflow: hidden; background: #070a14; }
+  body {
+    font-family: Inter, ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+    color: #f4f1e9;
+  }
+  canvas {
+    position: fixed;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    display: block;
+    touch-action: none;
+    cursor: grab;
+    opacity: 0;
+    transition: opacity 1.4s ease;
+  }
+  canvas.dragging { cursor: grabbing; }
+  body.ready canvas { opacity: 1; }
+
+  .ui { position: fixed; inset: 0; pointer-events: none; }
+  header {
+    position: absolute;
+    top: max(28px, env(safe-area-inset-top));
+    left: 34px;
+    text-shadow: 0 2px 24px rgba(0,0,0,.5);
+  }
+  .eyebrow {
+    margin-bottom: 9px;
+    color: rgba(223,231,247,.58);
+    font-size: 9px;
+    font-weight: 650;
+    letter-spacing: .32em;
+  }
+  h1 {
+    margin: 0;
+    font: italic 400 clamp(29px, 4vw, 46px)/1.05 Georgia, "Times New Roman", serif;
+    letter-spacing: -.025em;
+  }
+  .edition {
+    position: absolute;
+    top: 34px;
+    right: 36px;
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    color: rgba(223,231,247,.48);
+    font-size: 9px;
+    letter-spacing: .2em;
+    text-transform: uppercase;
+  }
+  .edition::before {
+    content: "";
+    width: 5px;
+    height: 5px;
+    border-radius: 50%;
+    background: #eac58d;
+    box-shadow: 0 0 12px #eac58d;
+  }
+  .controls {
+    position: absolute;
+    left: 50%;
+    bottom: max(24px, env(safe-area-inset-bottom));
+    transform: translateX(-50%);
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 13px;
+    white-space: nowrap;
+  }
+  .hint {
+    color: rgba(226,233,247,.57);
+    font-size: 10px;
+    letter-spacing: .09em;
+    text-shadow: 0 2px 12px #000;
+  }
+  .hint b { color: rgba(247,246,239,.88); font-weight: 550; }
+  .hint i { margin: 0 7px; color: rgba(255,255,255,.25); font-style: normal; }
+  button {
+    pointer-events: auto;
+    appearance: none;
+    border: 1px solid rgba(255,255,255,.17);
+    border-radius: 999px;
+    padding: 12px 21px;
+    background: rgba(19,26,44,.48);
+    backdrop-filter: blur(14px);
+    -webkit-backdrop-filter: blur(14px);
+    color: #f7f2e8;
+    font: inherit;
+    font-size: 11px;
+    letter-spacing: .08em;
+    cursor: pointer;
+    box-shadow: inset 0 1px 0 rgba(255,255,255,.08), 0 8px 30px rgba(0,0,0,.22);
+    transition: background .25s, border-color .25s, transform .25s;
+  }
+  button:hover {
+    background: rgba(42,51,75,.64);
+    border-color: rgba(255,255,255,.32);
+    transform: translateY(-1px);
+  }
+  button:active { transform: translateY(1px) scale(.98); }
+  button .flake {
+    display: inline-block;
+    margin-right: 8px;
+    color: #d9e8ff;
+    font-size: 15px;
+    vertical-align: -1px;
+  }
+  button.pulse { animation: pulse .45s ease; }
+  @keyframes pulse {
+    40% { transform: scale(1.07) rotate(-1deg); box-shadow: 0 0 32px rgba(183,211,255,.18); }
+  }
+  #fallback {
+    display: none;
+    position: fixed;
+    inset: 0;
+    place-items: center;
+    padding: 30px;
+    background: radial-gradient(circle at 50% 40%, #18223a, #070a14 70%);
+    color: #dfe6f5;
+    text-align: center;
+    line-height: 1.7;
+  }
+  @media (max-width: 640px) {
+    header { top: 25px; left: 24px; }
+    .edition { display: none; }
+    .hint { font-size: 9px; }
+    .controls { bottom: max(20px, env(safe-area-inset-bottom)); }
+  }
+</style>
+</head>
+<body>
+<canvas id="globe" aria-label="Interactive 3D snow globe. Drag to rotate and shake to stir the snow."></canvas>
+
+<div class="ui">
+  <header>
+    <div class="eyebrow">THE WINTER ATELIER</div>
+    <h1>A little winter</h1>
+  </header>
+  <div class="edition">No. 07 &nbsp;·&nbsp; WebGL</div>
+  <div class="controls">
+    <div class="hint"><b>Drag</b> to turn <i>·</i> <b>Shake</b> for snow <i>·</i> <b>Scroll</b> to zoom</div>
+    <button id="shake" type="button" aria-label="Shake the snow globe">
+      <span class="flake">✻</span>Shake the globe
+    </button>
+  </div>
+</div>
+
+<div id="fallback">
+  <div>
+    <div style="font-size:42px;margin-bottom:12px">✻</div>
+    This little winter needs WebGL.<br>
+    Please enable hardware acceleration or try another browser.
+  </div>
+</div>
+
+<script>
+(() => {
+"use strict";
+
+const canvas = document.getElementById("globe");
+const shakeButton = document.getElementById("shake");
+const gl = canvas.getContext("webgl", {
+  alpha: false,
+  antialias: false,
+  depth: true,
+  stencil: false,
+  powerPreference: "high-performance"
+});
+
+if (!gl) {
+  document.getElementById("fallback").style.display = "grid";
+  canvas.style.display = "none";
+  return;
+}
+
+/* ------------------------------------------------------------------ */
+/* Shaders                                                             */
+/* ------------------------------------------------------------------ */
+
+function compile(type, source) {
+  const shader = gl.createShader(type);
+  gl.shaderSource(shader, source);
+  gl.compileShader(shader);
+  if (!gl.getShaderParameter(shader, gl.COMPILE_STATUS)) {
+    throw new Error(gl.getShaderInfoLog(shader));
+  }
+  return shader;
+}
+
+function makeProgram(vertexSource, fragmentSource) {
+  const program = gl.createProgram();
+  gl.attachShader(program, compile(gl.VERTEX_SHADER, vertexSource));
+  gl.attachShader(program, compile(gl.FRAGMENT_SHADER, fragmentSource));
+  gl.linkProgram(program);
+  if (!gl.getProgramParameter(program, gl.LINK_STATUS)) {
+    throw new Error(gl.getProgramInfoLog(program));
+  }
+  return program;
+}
+
+function getUniforms(program, names) {
+  const result = {};
+  names.forEach(name => result[name] = gl.getUniformLocation(program, name));
+  return result;
+}
+
+function getAttribs(program, names) {
+  const result = {};
+  names.forEach(name => result[name] = gl.getAttribLocation(program, name));
+  return result;
+}
+
+const FULLSCREEN_VS = `
+  attribute vec2 aPos;
+  varying vec2 vUV;
+  void main() {
+    vUV = aPos * 0.5 + 0.5;
+    gl_Position = vec4(aPos, 0.0, 1.0);
+  }
+`;
+
+const sceneProgram = makeProgram(`
+  attribute vec3 aPosition;
+  attribute vec3 aNormal;
+  attribute vec3 aColor;
+  uniform mat4 uVP;
+  varying vec3 vColor;
+  varying vec3 vNormal;
+  varying vec3 vWorld;
+  void main() {
+    vColor = aColor;
+    vNormal = aNormal;
+    vWorld = aPosition;
+    gl_Position = uVP * vec4(aPosition, 1.0);
+  }
+`, `
+  precision highp float;
+  varying vec3 vColor;
+  varying vec3 vNormal;
+  varying vec3 vWorld;
+  uniform vec3 uEye;
+  uniform float uEmissive;
+  uniform float uSpec;
+  uniform float uShine;
+
+  void main() {
+    vec3 N = normalize(vNormal);
+    if (!gl_FrontFacing) N = -N;
+
+    vec3 L = normalize(vec3(-0.45, 0.85, 0.38));
+    vec3 V = normalize(uEye - vWorld);
+    vec3 H = normalize(L + V);
+
+    float ndl = dot(N, L);
+    float diffuse = max(ndl, 0.0);
+    float wrap = max((ndl + 0.4) / 1.4, 0.0);
+    float sky = 0.5 + 0.5 * N.y;
+
+    vec3 ambient = mix(vec3(0.10, 0.13, 0.21), vec3(0.25, 0.29, 0.37), sky);
+    vec3 color = vColor * (ambient + 0.20 * wrap + 0.58 * diffuse);
+
+    float fill = max(dot(N, normalize(vec3(0.6, 0.25, -0.5))), 0.0);
+    color += vColor * vec3(0.10, 0.13, 0.19) * fill;
+
+    float specular = pow(max(dot(N, H), 0.0), uShine) * uSpec;
+    color += vec3(1.0, 0.86, 0.67) * specular;
+    color += vColor * uEmissive;
+
+    gl_FragColor = vec4(color, 1.0);
+  }
+`);
+
+const backgroundProgram = makeProgram(FULLSCREEN_VS, `
+  precision highp float;
+  varying vec2 vUV;
+  uniform vec2 uResolution;
+  uniform float uTime;
+
+  float hash(vec2 p) {
+    return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453123);
+  }
+
+  void main() {
+    vec2 uv = vUV;
+    float aspect = uResolution.x / uResolution.y;
+
+    vec3 color = mix(
+      vec3(0.010, 0.015, 0.037),
+      vec3(0.032, 0.049, 0.102),
+      smoothstep(0.0, 1.0, uv.y)
+    );
+
+    float aura = exp(-3.8 * length((uv - vec2(0.5, 0.42)) * vec2(1.0, 1.35)));
+    color += vec3(0.025, 0.034, 0.062) * aura;
+
+    vec2 starSpace = uv * vec2(aspect, 1.0) * 155.0;
+    vec2 cell = floor(starSpace);
+    vec2 f = fract(starSpace) - 0.5;
+    float h = hash(cell);
+    vec2 offset = vec2(hash(cell + 2.7), hash(cell + 8.1)) - 0.5;
+    float starDistance = length(f - offset * 0.62);
+    float star = (1.0 - smoothstep(0.0, 0.17, starDistance)) * step(0.968, h);
+    star *= 0.55 + 0.45 * sin(uTime * (0.6 + h) + h * 40.0);
+    star *= smoothstep(0.12, 0.58, uv.y);
+    color += vec3(0.56, 0.68, 0.94) * star * 0.65;
+
+    vec2 moonP = (uv - vec2(0.79, 0.77)) * vec2(aspect, 1.0);
+    float moonGlow = exp(-24.0 * length(moonP));
+    color += vec3(0.15, 0.19, 0.29) * moonGlow * 0.24;
+
+    gl_FragColor = vec4(color, 1.0);
+  }
+`);
+
+const pointProgram = makeProgram(`
+  attribute vec3 aPosition;
+  attribute float aSize;
+  attribute float aAlpha;
+  uniform mat4 uView;
+  uniform mat4 uProj;
+  uniform float uPixelScale;
+  varying float vAlpha;
+
+  void main() {
+    vec4 viewPosition = uView * vec4(aPosition, 1.0);
+    gl_Position = uProj * viewPosition;
+    gl_PointSize = clamp(aSize * uPixelScale / max(0.1, -viewPosition.z), 1.0, 80.0);
+    vAlpha = aAlpha;
+  }
+`, `
+  precision highp float;
+  varying float vAlpha;
+  uniform vec3 uTint;
+  uniform float uPower;
+
+  void main() {
+    float d = length(gl_PointCoord - 0.5) * 2.0;
+    if (d > 1.0) discard;
+    float alpha = pow(max(0.0, 1.0 - d), uPower);
+    vec3 color = uTint * (1.0 + (1.0 - d) * 0.35);
+    gl_FragColor = vec4(color, alpha * vAlpha);
+  }
+`);
+
+const glassProgram = makeProgram(`
+  attribute vec3 aPosition;
+  attribute vec3 aNormal;
+  uniform mat4 uVP;
+  varying vec3 vWorld;
+  varying vec3 vNormal;
+
+  void main() {
+    vWorld = aPosition;
+    vNormal = aNormal;
+    gl_Position = uVP * vec4(aPosition, 1.0);
+  }
+`, `
+  precision highp float;
+  varying vec3 vWorld;
+  varying vec3 vNormal;
+
+  uniform sampler2D uScene;
+  uniform vec2 uResolution;
+  uniform vec3 uEye;
+  uniform vec3 uRight;
+  uniform vec3 uUp;
+  uniform vec3 uBack;
+
+  void main() {
+    vec3 N = normalize(vNormal);
+    vec3 V = normalize(uEye - vWorld);
+    if (dot(N, V) < 0.0) N = -N;
+
+    float ndv = clamp(dot(N, V), 0.0, 1.0);
+    vec3 viewNormal = normalize(vec3(
+      dot(N, uRight),
+      dot(N, uUp),
+      dot(N, uBack)
+    ));
+
+    float bend = 0.025 + 0.075 * pow(1.0 - clamp(viewNormal.z, 0.0, 1.0), 0.7);
+    vec2 offset = viewNormal.xy * bend;
+    vec2 uv = gl_FragCoord.xy / uResolution;
+
+    vec2 uvR = clamp(uv + offset * 1.13, vec2(0.001), vec2(0.999));
+    vec2 uvG = clamp(uv + offset,        vec2(0.001), vec2(0.999));
+    vec2 uvB = clamp(uv + offset * 0.87, vec2(0.001), vec2(0.999));
+
+    vec3 refracted = vec3(
+      texture2D(uScene, uvR).r,
+      texture2D(uScene, uvG).g,
+      texture2D(uScene, uvB).b
+    );
+
+    float fresnel = 0.035 + 0.965 * pow(1.0 - ndv, 5.0);
+    vec3 R = reflect(-V, N);
+
+    vec3 environment = mix(
+      vec3(0.012, 0.021, 0.052),
+      vec3(0.18, 0.27, 0.43),
+      clamp(R.y * 0.5 + 0.5, 0.0, 1.0)
+    );
+
+    float softbox = pow(max(dot(R, normalize(vec3(-0.45, 0.65, 0.62))), 0.0), 24.0);
+    float strip = pow(max(dot(R, normalize(vec3(0.7, 0.15, 0.45))), 0.0), 70.0);
+    float glint = pow(max(dot(R, normalize(vec3(-0.3, 0.8, 0.5))), 0.0), 140.0);
+    float rim = pow(1.0 - ndv, 3.0);
+
+    vec3 color = refracted * vec3(0.95, 0.985, 1.025);
+    color *= 1.0 - 0.27 * fresnel;
+    color += environment * (0.35 + 0.65 * fresnel);
+    color += vec3(0.35, 0.48, 0.70) * softbox * 0.34;
+    color += vec3(0.65, 0.80, 1.00) * strip * 0.52;
+    color += vec3(1.0, 0.96, 0.88) * glint * 0.95;
+    color += vec3(0.10, 0.16, 0.29) * rim;
+
+    gl_FragColor = vec4(color, 1.0);
+  }
+`);
+
+const extractProgram = makeProgram(FULLSCREEN_VS, `
+  precision highp float;
+  varying vec2 vUV;
+  uniform sampler2D uScene;
+  void main() {
+    vec3 c = texture2D(uScene, vUV).rgb;
+    float brightness = max(max(c.r, c.g), c.b);
+    float contribution = smoothstep(0.56, 0.94, brightness);
+    gl_FragColor = vec4(c * contribution, 1.0);
+  }
+`);
+
+const blurProgram = makeProgram(FULLSCREEN_VS, `
+  precision highp float;
+  varying vec2 vUV;
+  uniform sampler2D uTexture;
+  uniform vec2 uDirection;
+
+  void main() {
+    vec3 c = texture2D(uTexture, vUV).rgb * 0.227027;
+    c += texture2D(uTexture, vUV + uDirection * 1.384615).rgb * 0.316216;
+    c += texture2D(uTexture, vUV - uDirection * 1.384615).rgb * 0.316216;
+    c += texture2D(uTexture, vUV + uDirection * 3.230769).rgb * 0.070270;
+    c += texture2D(uTexture, vUV - uDirection * 3.230769).rgb * 0.070270;
+    gl_FragColor = vec4(c, 1.0);
+  }
+`);
+
+const compositeProgram = makeProgram(FULLSCREEN_VS, `
+  precision highp float;
+  varying vec2 vUV;
+  uniform sampler2D uScene;
+  uniform sampler2D uBloom;
+
+  void main() {
+    vec3 color = texture2D(uScene, vUV).rgb;
+    color += texture2D(uBloom, vUV).rgb * 0.52;
+    color = vec3(1.0) - exp(-color * 1.28);
+
+    float vignette = smoothstep(0.28, 0.83, length(vUV - 0.5));
+    color *= 1.0 - vignette * 0.29;
+    color = pow(max(color, 0.0), vec3(0.95));
+
+    gl_FragColor = vec4(color, 1.0);
+  }
+`);
+
+const copyProgram = makeProgram(FULLSCREEN_VS, `
+  precision highp float;
+  varying vec2 vUV;
+  uniform sampler2D uTexture;
+  void main() {
+    gl_FragColor = texture2D(uTexture, vUV);
+  }
+`);
+
+const SA = getAttribs(sceneProgram, ["aPosition", "aNormal", "aColor"]);
+const SU = getUniforms(sceneProgram, ["uVP", "uEye", "uEmissive", "uSpec", "uShine"]);
+const PA = getAttribs(pointProgram, ["aPosition", "aSize", "aAlpha"]);
+const PU = getUniforms(pointProgram, ["uView", "uProj", "uPixelScale", "uTint", "uPower"]);
+const GA = getAttribs(glassProgram, ["aPosition", "aNormal"]);
+const GU = getUniforms(glassProgram, [
+  "uVP", "uScene", "uResolution", "uEye", "uRight", "uUp", "uBack"
+]);
+const BGU = getUniforms(backgroundProgram, ["uResolution", "uTime"]);
+const EU = getUniforms(extractProgram, ["uScene"]);
+const BU = getUniforms(blurProgram, ["uTexture", "uDirection"]);
+const CU = getUniforms(compositeProgram, ["uScene", "uBloom"]);
+const COPYU = getUniforms(copyProgram, ["uTexture"]);
+
+const fullscreenBuffer = gl.createBuffer();
+gl.bindBuffer(gl.ARRAY_BUFFER, fullscreenBuffer);
+gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([
+  -1, -1,  1, -1,  -1, 1,
+  -1,  1,  1, -1,   1, 1
+]), gl.STATIC_DRAW);
+
+function drawFullscreen(program) {
+  gl.bindBuffer(gl.ARRAY_BUFFER, fullscreenBuffer);
+  const location = gl.getAttribLocation(program, "aPos");
+  gl.enableVertexAttribArray(location);
+  gl.vertexAttribPointer(location, 2, gl.FLOAT, false, 0, 0);
+  gl.drawArrays(gl.TRIANGLES, 0, 6);
+}
+
+/* ------------------------------------------------------------------ */
+/* Small math library                                                  */
+/* ------------------------------------------------------------------ */
+
+const clamp = (x, a, b) => Math.max(a, Math.min(b, x));
+const sub = (a, b) => [a[0] - b[0], a[1] - b[1], a[2] - b[2]];
+const cross = (a, b) => [
+  a[1] * b[2] - a[2] * b[1],
+  a[2] * b[0] - a[0] * b[2],
+  a[0] * b[1] - a[1] * b[0]
+];
+const dot = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
+
+function normalize(v) {
+  const length = Math.hypot(v[0], v[1], v[2]) || 1;
+  return [v[0] / length, v[1] / length, v[2] / length];
+}
+
+function perspective(fov, aspect, near, far) {
+  const f = 1 / Math.tan(fov / 2);
+  const nf = 1 / (near - far);
+  return new Float32Array([
+    f / aspect, 0, 0, 0,
+    0, f, 0, 0,
+    0, 0, (far + near) * nf, -1,
+    0, 0, 2 * far * near * nf, 0
+  ]);
+}
+
+function lookAt(eye, center, up) {
+  const z = normalize(sub(eye, center));
+  const x = normalize(cross(up, z));
+  const y = cross(z, x);
+  return new Float32Array([
+    x[0], y[0], z[0], 0,
+    x[1], y[1], z[1], 0,
+    x[2], y[2], z[2], 0,
+    -dot(x, eye), -dot(y, eye), -dot(z, eye), 1
+  ]);
+}
+
+function multiply(a, b) {
+  const out = new Float32Array(16);
+  for (let column = 0; column < 4; column++) {
+    for (let row = 0; row < 4; row++) {
+      out[column * 4 + row] =
+        a[row]      * b[column * 4] +
+        a[row + 4]  * b[column * 4 + 1] +
+        a[row + 8]  * b[column * 4 + 2] +
+        a[row + 12] * b[column * 4 + 3];
+    }
+  }
+  return out;
+}
+
+/* ------------------------------------------------------------------ */
+/* Procedural geometry                                                 */
+/* ------------------------------------------------------------------ */
+
+class Builder {
+  constructor() { this.data = []; }
+
+  tri(a, b, c, color) {
+    const u = sub(b, a);
+    const v = sub(c, a);
+    let n = cross(u, v);
+    const length = Math.hypot(n[0], n[1], n[2]);
+    n = length > 1e-8 ? [n[0] / length, n[1] / length, n[2] / length] : [0, 1, 0];
+
+    this.data.push(
+      a[0], a[1], a[2], n[0], n[1], n[2], color[0], color[1], color[2],
+      b[0], b[1], b[2], n[0], n[1], n[2], color[0], color[1], color[2],
+      c[0], c[1], c[2], n[0], n[1], n[2], color[0], color[1], color[2]
+    );
+  }
+
+  quad(a, b, c, d, color) {
+    this.tri(a, b, c, color);
+    this.tri(a, c, d, color);
+  }
+
+  box(x, y, z, width, height, depth, color) {
+    const v = (a, b, c) => [
+      x + a * width / 2,
+      y + b * height / 2,
+      z + c * depth / 2
+    ];
+    const p = [
+      v(-1,-1,-1), v(1,-1,-1), v(1,1,-1), v(-1,1,-1),
+      v(-1,-1, 1), v(1,-1, 1), v(1,1, 1), v(-1,1, 1)
+    ];
+    this.quad(p[0], p[3], p[2], p[1], color);
+    this.quad(p[4], p[5], p[6], p[7], color);
+    this.quad(p[0], p[4], p[7], p[3], color);
+    this.quad(p[1], p[2], p[6], p[5], color);
+    this.quad(p[0], p[1], p[5], p[4], color);
+    this.quad(p[3], p[7], p[6], p[2], color);
+  }
+
+  cylinder(x, y, z, bottomRadius, topRadius, height, segments, color, rotation = 0) {
+    for (let i = 0; i < segments; i++) {
+      const t1 = rotation + i * Math.PI * 2 / segments;
+      const t2 = rotation + (i + 1) * Math.PI * 2 / segments;
+      const c1 = Math.cos(t1), s1 = Math.sin(t1);
+      const c2 = Math.cos(t2), s2 = Math.sin(t2);
+
+      const b1 = [x + bottomRadius * c1, y - height / 2, z + bottomRadius * s1];
+      const b2 = [x + bottomRadius * c2, y - height / 2, z + bottomRadius * s2];
+      const t1p = [x + topRadius * c1, y + height / 2, z + topRadius * s1];
+      const t2p = [x + topRadius * c2, y + height / 2, z + topRadius * s2];
+
+      if (topRadius < 0.00001) {
+        this.tri(b1, t1p, b2, color);
+      } else {
+        this.quad(b1, t1p, t2p, b2, color);
+        this.tri(
+          [x, y + height / 2, z],
+          t2p,
+          t1p,
+          color
+        );
+      }
+
+      if (bottomRadius > 0.00001) {
+        this.tri([x, y - height / 2, z], b1, b2, color);
+      }
+    }
+  }
+
+  lathe(x, y, z, profile, segments, color) {
+    for (let j = 0; j < profile.length - 1; j++) {
+      const r1 = profile[j][0], y1 = profile[j][1];
+      const r2 = profile[j + 1][0], y2 = profile[j + 1][1];
+
+      for (let i = 0; i < segments; i++) {
+        const t1 = i * Math.PI * 2 / segments;
+        const t2 = (i + 1) * Math.PI * 2 / segments;
+        const p1 = [x + r1 * Math.cos(t1), y + y1, z + r1 * Math.sin(t1)];
+        const p2 = [x + r1 * Math.cos(t2), y + y1, z + r1 * Math.sin(t2)];
+        const p3 = [x + r2 * Math.cos(t2), y + y2, z + r2 * Math.sin(t2)];
+        const p4 = [x + r2 * Math.cos(t1), y + y2, z + r2 * Math.sin(t1)];
+
+        if (r1 === 0) this.tri(p1, p3, p4, color);
+        else if (r2 === 0) this.tri(p1, p2, p3, color);
+        else this.quad(p1, p2, p3, p4, color);
+      }
+    }
+  }
+
+  torus(x, y, z, majorRadius, minorRadius, majorSegments, minorSegments, color) {
+    const point = (theta, phi) => {
+      const radius = majorRadius + minorRadius * Math.cos(phi);
+      return [
+        x + radius * Math.cos(theta),
+        y + minorRadius * Math.sin(phi),
+        z + radius * Math.sin(theta)
+      ];
+    };
+
+    for (let i = 0; i < majorSegments; i++) {
+      const t1 = i * Math.PI * 2 / majorSegments;
+      const t2 = (i + 1) * Math.PI * 2 / majorSegments;
+      for (let j = 0; j < minorSegments; j++) {
+        const p1 = j * Math.PI * 2 / minorSegments;
+        const p2 = (j + 1) * Math.PI * 2 / minorSegments;
+        this.quad(
+          point(t1, p1), point(t2, p1),
+          point(t2, p2), point(t1, p2),
+          color
+        );
+      }
+    }
+  }
+}
+
+const ground = new Builder();
+const village = new Builder();
+const glow = new Builder();
+const base = new Builder();
+
+const snowWhite = [0.74, 0.85, 0.96];
+const snowShadow = [0.48, 0.63, 0.78];
+const darkWood = [0.075, 0.052, 0.041];
+const brass = [0.43, 0.27, 0.095];
+const frameColor = [0.105, 0.073, 0.048];
+const lampPositions = [];
+
+/* Snowy ground follows the inside of the lower glass sphere. */
+ground.lathe(0, 0, 0, [
+  [0.00, 0.93], [0.65, 0.93], [1.10, 0.89], [1.29, 0.82],
+  [1.15, 0.74], [0.94, 0.65], [0.68, 0.55],
+  [0.25, 0.44], [0.00, 0.42]
+], 64, snowShadow);
+
+ground.cylinder(0, 0.918, 0, 1.08, 1.08, 0.035, 64, snowWhite);
+
+function frontWindow(x, y, z) {
+  village.box(x, y, z + 0.018, 0.18, 0.22, 0.035, frameColor);
+  glow.box(x, y, z + 0.041, 0.12, 0.15, 0.014, [1.0, 0.62, 0.22]);
+  village.box(x, y, z + 0.052, 0.013, 0.15, 0.012, frameColor);
+  village.box(x, y, z + 0.053, 0.12, 0.013, 0.012, frameColor);
+}
+
+function sideWindow(x, y, z) {
+  village.box(x + 0.018, y, z, 0.035, 0.22, 0.18, frameColor);
+  glow.box(x + 0.041, y, z, 0.014, 0.15, 0.12, [1.0, 0.57, 0.18]);
+  village.box(x + 0.052, y, z, 0.012, 0.15, 0.013, frameColor);
+  village.box(x + 0.053, y, z, 0.012, 0.013, 0.12, frameColor);
+}
+
+function house(x, z, width, depth, height, roofHeight, wallColor, roofColor) {
+  const y = 0.94;
+  village.box(x, y + height / 2, z, width, height, depth, wallColor);
+  village.lathe; // Keep the builder methods visually grouped.
+  village.box(x, y + height, z, width + 0.12, 0.035, depth + 0.12, roofColor);
+
+  /* Gable roof */
+  const roof = new Builder();
+  const w = width + 0.12, d = depth + 0.12, baseY = y + height;
+  const A = [x-w/2, baseY, z-d/2], B = [x+w/2, baseY, z-d/2];
+  const C = [x, baseY+roofHeight, z-d/2];
+  const D = [x-w/2, baseY, z+d/2], E = [x+w/2, baseY, z+d/2];
+  const F = [x, baseY+roofHeight, z+d/2];
+  roof.tri(A, C, B, roofColor);
+  roof.tri(D, E, F, roofColor);
+  roof.tri(D, C, A, roofColor);
+  roof.tri(D, F, C, roofColor);
+  roof.tri(E, B, C, roofColor);
+  roof.tri(E, C, F, roofColor);
+  roof.tri(A, B, E, roofColor);
+  roof.tri(A, E, D, roofColor);
+  village.data.push(...roof.data);
+
+  village.box(
+    x, baseY + roofHeight + 0.012, z,
+    0.055, 0.035, d + 0.03, snowWhite
+  );
+
+  village.box(
+    x + width * 0.27, baseY + roofHeight * 0.58, z - depth * 0.15,
+    0.085, 0.31, 0.085, [0.20, 0.15, 0.13]
+  );
+
+  const front = z + depth / 2;
+  village.box(x - width * 0.22, y + 0.15, front + 0.016, 0.13, 0.30, 0.025, darkWood);
+  frontWindow(x + width * 0.24, y + height * 0.60, front);
+  sideWindow(x + width / 2, y + height * 0.59, z);
+}
+
+house(-0.67, 0.22, 0.47, 0.42, 0.48, 0.32, [0.46, 0.35, 0.27], [0.13, 0.19, 0.26]);
+house( 0.43, 0.47, 0.43, 0.40, 0.54, 0.34, [0.39, 0.31, 0.26], [0.22, 0.12, 0.12]);
+house( 0.59,-0.38, 0.38, 0.36, 0.43, 0.29, [0.48, 0.40, 0.30], [0.12, 0.20, 0.25]);
+
+/* Church and steeple */
+{
+  const x = -0.38, z = -0.52, y = 0.94;
+  const stone = [0.43, 0.42, 0.38];
+  const slate = [0.10, 0.15, 0.22];
+
+  village.box(x, y + 0.34, z, 0.50, 0.68, 0.65, stone);
+  village.box(x, y + 0.69, z, 0.62, 0.04, 0.76, slate);
+  village.box(x, y + 0.82, z, 0.40, 0.04, 0.76, slate);
+  village.box(x, y + 0.95, z, 0.18, 0.04, 0.76, slate);
+  village.box(x, y + 1.04, z, 0.055, 0.04, 0.77, snowWhite);
+
+  const towerZ = -0.20;
+  village.box(x, y + 0.50, towerZ, 0.29, 1.00, 0.29, [0.48, 0.45, 0.39]);
+  village.cylinder(x, y + 1.275, towerZ, 0.25, 0, 0.55, 4, slate, Math.PI / 4);
+  village.box(x, 2.57, towerZ, 0.035, 0.24, 0.035, brass);
+  village.box(x, 2.61, towerZ, 0.15, 0.035, 0.035, brass);
+
+  frontWindow(x, y + 0.38, z + 0.325);
+  frontWindow(x, y + 0.79, towerZ + 0.145);
+}
+
+function pine(x, z, scale = 1) {
+  const y = 0.94;
+  village.cylinder(x, y + 0.12 * scale, z, 0.035 * scale, 0.045 * scale, 0.24 * scale, 8, darkWood);
+
+  for (let i = 0; i < 3; i++) {
+    const radius = (0.28 - i * 0.052) * scale;
+    const height = 0.43 * scale;
+    const cy = y + (0.31 + i * 0.16) * scale;
+    const green = [0.045 + i * 0.008, 0.14 + i * 0.015, 0.115 + i * 0.01];
+
+    village.cylinder(x, cy, z, radius, 0, height, 9, green, Math.PI / 4);
+    village.cylinder(
+      x, cy + height * 0.35, z,
+      radius * 0.68, 0, height * 0.45, 9,
+      [0.67, 0.79, 0.89], Math.PI / 4
+    );
+  }
+}
+
+pine(-1.00, -0.24, 0.92);
+pine( 0.96, -0.06, 1.02);
+pine(-0.85, -0.73, 0.78);
+pine( 0.82,  0.75, 0.76);
+pine( 0.08, -0.98, 0.72);
+
+function lamp(x, z) {
+  const y = 0.94;
+  village.cylinder(x, y + 0.025, z, 0.065, 0.075, 0.05, 12, frameColor);
+  village.cylinder(x, y + 0.32, z, 0.021, 0.027, 0.62, 10, frameColor);
+  village.cylinder(x, y + 0.62, z, 0.095, 0.07, 0.035, 4, brass, Math.PI / 4);
+  glow.box(x, y + 0.68, z, 0.105, 0.14, 0.105, [1.0, 0.58, 0.19]);
+  village.cylinder(x, y + 0.785, z, 0.11, 0, 0.09, 4, frameColor, Math.PI / 4);
+  lampPositions.push([x, y + 0.68, z]);
+}
+
+lamp(-0.12, 0.74);
+lamp( 0.91,  0.20);
+
+function fence(x, z, length) {
+  for (let i = 0; i < 4; i++) {
+    village.box(x - length / 2 + i * length / 3, 1.045, z, 0.032, 0.21, 0.032, darkWood);
+  }
+  village.box(x, 1.09, z, length, 0.025, 0.026, darkWood);
+  village.box(x, 1.00, z, length, 0.025, 0.026, darkWood);
+}
+
+fence(-0.62, 0.91, 0.58);
+fence( 0.73,-0.76, 0.48);
+
+/* Stepping stones */
+[
+  [0.00, 0.73, 0.075], [0.04, 0.91, 0.065],
+  [0.30, 0.77, 0.060], [0.48, 0.75, 0.070],
+  [-0.38, 0.72, 0.058], [-0.53, 0.61, 0.065]
+].forEach(([x, z, r]) => {
+  ground.cylinder(x, 0.947, z, r, r, 0.014, 10, [0.60, 0.70, 0.80]);
+});
+
+/* Brass-trimmed wooden pedestal */
+base.cylinder(0, 0.29, 0, 1.58, 1.75, 0.46, 64, [0.032, 0.041, 0.066]);
+base.cylinder(0, 0.54, 0, 1.78, 1.66, 0.12, 64, [0.026, 0.034, 0.055]);
+base.cylinder(0, 0.035, 0, 1.60, 1.60, 0.07, 64, brass);
+base.torus(0, 0.065, 0, 1.59, 0.037, 64, 8, brass);
+base.torus(0, 0.515, 0, 1.74, 0.043, 64, 8, brass);
+base.torus(0, 0.603, 0, 1.64, 0.025, 64, 8, brass);
+
+for (let i = 0; i < 28; i++) {
+  const angle = i * Math.PI * 2 / 28;
+  base.cylinder(
+    Math.cos(angle) * 1.675, 0.29, Math.sin(angle) * 1.675,
+    0.011, 0.011, 0.32, 6, [0.25, 0.16, 0.06]
+  );
+}
+
+base.box(0, 0.31, 1.687, 0.50, 0.18, 0.025, brass);
+base.box(0, 0.31, 1.704, 0.42, 0.115, 0.014, [0.055, 0.045, 0.035]);
+
+function upload(builder) {
+  const buffer = gl.createBuffer();
+  gl.bindBuffer(gl.ARRAY_BUFFER, buffer);
+  gl.bufferData(gl.ARRAY_BUFFER, new Float32Array(builder.data), gl.STATIC_DRAW);
+  return { buffer, count: builder.data.length / 9 };
+}
+
+const groundMesh = upload(ground);
+const villageMesh = upload(village);
+const glowMesh = upload(glow);
+const baseMesh = upload(base);
+
+function drawMesh(mesh, emissive, specular, shininess) {
+  gl.bindBuffer(gl.ARRAY_BUFFER, mesh.buffer);
+  const stride = 9 * 4;
+
+  gl.enableVertexAttribArray(SA.aPosition);
+  gl.enableVertexAttribArray(SA.aNormal);
+  gl.enableVertexAttribArray(SA.aColor);
+  gl.vertexAttribPointer(SA.aPosition, 3, gl.FLOAT, false, stride, 0);
+  gl.vertexAttribPointer(SA.aNormal, 3, gl.FLOAT, false, stride, 12);
+  gl.vertexAttribPointer(SA.aColor, 3, gl.FLOAT, false, stride, 24);
+
+  gl.uniform1f(SU.uEmissive, emissive);
+  gl.uniform1f(SU.uSpec, specular);
+  gl.uniform1f(SU.uShine, shininess);
+  gl.drawArrays(gl.TRIANGLES, 0, mesh.count);
+}
+
+/* ------------------------------------------------------------------ */
+/* Glass sphere                                                        */
+/* ------------------------------------------------------------------ */
+
+const GLOBE_CENTER = [0, 2.65, 0];
+const GLOBE_RADIUS = 2.25;
+const glassData = [];
+const glassIndices = [];
+const longitudeSegments = 64;
+const latitudeSegments = 36;
+
+for (let lat = 0; lat <= latitudeSegments; lat++) {
+  const theta = lat * Math.PI / latitudeSegments;
+  const sinTheta = Math.sin(theta);
+  const cosTheta = Math.cos(theta);
+
+  for (let lon = 0; lon <= longitudeSegments; lon++) {
+    const phi = lon * Math.PI * 2 / longitudeSegments;
+    const nx = sinTheta * Math.cos(phi);
+    const ny = cosTheta;
+    const nz = sinTheta * Math.sin(phi);
+
+    glassData.push(
+      GLOBE_CENTER[0] + nx * GLOBE_RADIUS,
+      GLOBE_CENTER[1] + ny * GLOBE_RADIUS,
+      GLOBE_CENTER[2] + nz * GLOBE_RADIUS,
+      nx, ny, nz
+    );
+  }
+}
+
+for (let lat = 0; lat < latitudeSegments; lat++) {
+  for (let lon = 0; lon < longitudeSegments; lon++) {
+    const a = lat * (longitudeSegments + 1) + lon;
+    const b = a + longitudeSegments + 1;
+    glassIndices.push(a, b, a + 1, b, b + 1, a + 1);
+  }
+}
+
+const glassVertexBuffer = gl.createBuffer();
+gl.bindBuffer(gl.ARRAY_BUFFER, glassVertexBuffer);
+gl.bufferData(gl.ARRAY_BUFFER, new Float32Array(glassData), gl.STATIC_DRAW);
+
+const glassIndexBuffer = gl.createBuffer();
+gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, glassIndexBuffer);
+gl.bufferData(gl.ELEMENT_ARRAY_BUFFER, new Uint16Array(glassIndices), gl.STATIC_DRAW);
+
+/* ------------------------------------------------------------------ */
+/* Snow simulation                                                     */
+/* ------------------------------------------------------------------ */
+
+const flakes = [];
+const snowArray = new Float32Array(720 * 5);
+let storm = 0.17;
+
+function placeFlake(flake, initial) {
+  if (initial) {
+    let x, y, z;
+    const radius = GLOBE_RADIUS - 0.12;
+    do {
+      x = (Math.random() * 2 - 1) * radius;
+      y = GLOBE_CENTER[1] + (Math.random() * 2 - 1) * radius;
+      z = (Math.random() * 2 - 1) * radius;
+    } while (
+      x*x + (y - GLOBE_CENTER[1])**2 + z*z > radius * radius ||
+      y < 1.0
+    );
+    flake.x = x;
+    flake.y = y;
+    flake.z = z;
+  } else {
+    const angle = Math.random() * Math.PI * 2;
+    const radius = Math.sqrt(Math.random()) * 1.35;
+    flake.x = Math.cos(angle) * radius;
+    flake.z = Math.sin(angle) * radius;
+    flake.y = GLOBE_CENTER[1] +
+      Math.sqrt((GLOBE_RADIUS - 0.10) ** 2 - radius * radius) - 0.05;
+  }
+
+  flake.vx = 0;
+  flake.vy = -(flake.fall || 0.1);
+  flake.vz = 0;
+}
+
+for (let i = 0; i < 720; i++) {
+  const flake = {
+    size: 0.018 + Math.random() * 0.037,
+    alpha: 0.45 + Math.random() * 0.5,
+    phase: Math.random() * Math.PI * 2,
+    fall: 0.06 + Math.random() * 0.13
+  };
+  placeFlake(flake, true);
+  flakes.push(flake);
+}
+
+const snowBuffer = gl.createBuffer();
+
+function updateSnow(dt, time) {
+  storm *= Math.exp(-dt * 0.47);
+  if (storm < 0.012) storm = 0;
+
+  const drag = Math.exp(-dt * (1.12 - Math.min(storm, 1) * 0.43));
+  const verticalResponse = 1 - Math.exp(-dt * 1.7);
+  const maxRadius = GLOBE_RADIUS - 0.075;
+
+  for (let i = 0; i < flakes.length; i++) {
+    const f = flakes[i];
+
+    f.vx += (-f.z * 0.82 + Math.sin(time * 1.27 + f.phase) * 0.46) * storm * dt;
+    f.vz += ( f.x * 0.82 + Math.cos(time * 1.11 + f.phase) * 0.46) * storm * dt;
+    f.vy += Math.sin(time * 1.9 + f.phase) * storm * dt * 0.65;
+    f.vy += (-f.fall - f.vy) * verticalResponse;
+
+    f.vx *= drag;
+    f.vz *= drag;
+
+    f.x += (f.vx + Math.sin(time * 0.43 + f.phase) * 0.012) * dt;
+    f.y += f.vy * dt;
+    f.z += (f.vz + Math.cos(time * 0.37 + f.phase) * 0.012) * dt;
+
+    const dx = f.x;
+    const dy = f.y - GLOBE_CENTER[1];
+    const dz = f.z;
+    const distance = Math.hypot(dx, dy, dz);
+
+    if (distance > maxRadius) {
+      const nx = dx / distance, ny = dy / distance, nz = dz / distance;
+      f.x = nx * maxRadius;
+      f.y = GLOBE_CENTER[1] + ny * maxRadius;
+      f.z = nz * maxRadius;
+
+      const outwardVelocity = f.vx * nx + f.vy * ny + f.vz * nz;
+      if (outwardVelocity > 0) {
+        f.vx -= 1.55 * outwardVelocity * nx;
+        f.vy -= 1.55 * outwardVelocity * ny;
+        f.vz -= 1.55 * outwardVelocity * nz;
+      }
+    }
+
+    const radial = Math.hypot(f.x, f.z);
+    const floor = 0.96 - 0.09 * clamp((radial - 0.8) / 0.5, 0, 1);
+    if (f.y < floor) placeFlake(f, false);
+
+    const offset = i * 5;
+    snowArray[offset] = f.x;
+    snowArray[offset + 1] = f.y;
+    snowArray[offset + 2] = f.z;
+    snowArray[offset + 3] = f.size;
+    snowArray[offset + 4] = f.alpha;
+  }
+
+  gl.bindBuffer(gl.ARRAY_BUFFER, snowBuffer);
+  gl.bufferData(gl.ARRAY_BUFFER, snowArray, gl.DYNAMIC_DRAW);
+}
+
+const haloData = [];
+lampPositions.forEach(position => {
+  haloData.push(position[0], position[1], position[2], 0.72, 0.24);
+});
+const haloBuffer = gl.createBuffer();
+gl.bindBuffer(gl.ARRAY_BUFFER, haloBuffer);
+gl.bufferData(gl.ARRAY_BUFFER, new Float32Array(haloData), gl.STATIC_DRAW);
+
+function drawPoints(buffer, count) {
+  gl.bindBuffer(gl.ARRAY_BUFFER, buffer);
+  gl.enableVertexAttribArray(PA.aPosition);
+  gl.enableVertexAttribArray(PA.aSize);
+  gl.enableVertexAttribArray(PA.aAlpha);
+  gl.vertexAttribPointer(PA.aPosition, 3, gl.FLOAT, false, 20, 0);
+  gl.vertexAttribPointer(PA.aSize, 1, gl.FLOAT, false, 20, 12);
+  gl.vertexAttribPointer(PA.aAlpha, 1, gl.FLOAT, false, 20, 16);
+  gl.drawArrays(gl.POINTS, 0, count);
+}
+
+/* ------------------------------------------------------------------ */
+/* Render targets                                                      */
+/* ------------------------------------------------------------------ */
+
+let width = 1, height = 1;
+let sceneTarget, compositeTarget, bloomA, bloomB;
+
+function createTarget(w, h, depth) {
+  const texture = gl.createTexture();
+  gl.bindTexture(gl.TEXTURE_2D, texture);
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+  gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, w, h, 0, gl.RGBA, gl.UNSIGNED_BYTE, null);
+
+  const fbo = gl.createFramebuffer();
+  gl.bindFramebuffer(gl.FRAMEBUFFER, fbo);
+  gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, texture, 0);
+
+  let depthBuffer = null;
+  if (depth) {
+    depthBuffer = gl.createRenderbuffer();
+    gl.bindRenderbuffer(gl.RENDERBUFFER, depthBuffer);
+    gl.renderbufferStorage(gl.RENDERBUFFER, gl.DEPTH_COMPONENT16, w, h);
+    gl.framebufferRenderbuffer(gl.FRAMEBUFFER, gl.DEPTH_ATTACHMENT, gl.RENDERBUFFER, depthBuffer);
+  }
+
+  gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+  gl.bindTexture(gl.TEXTURE_2D, null);
+  return { texture, fbo, depthBuffer, width: w, height: h };
+}
+
+function destroyTarget(target) {
+  if (!target) return;
+  gl.deleteTexture(target.texture);
+  gl.deleteFramebuffer(target.fbo);
+  if (target.depthBuffer) gl.deleteRenderbuffer(target.depthBuffer);
+}
+
+function bindTexture(texture, unit = 0) {
+  gl.activeTexture(gl.TEXTURE0 + unit);
+  gl.bindTexture(gl.TEXTURE_2D, texture);
+}
+
+function resize() {
+  const dpr = Math.min(window.devicePixelRatio || 1, 2);
+  const w = Math.max(1, Math.floor(canvas.clientWidth * dpr));
+  const h = Math.max(1, Math.floor(canvas.clientHeight * dpr));
+  if (w === width && h === height && sceneTarget) return;
+
+  width = canvas.width = w;
+  height = canvas.height = h;
+
+  destroyTarget(sceneTarget);
+  destroyTarget(compositeTarget);
+  destroyTarget(bloomA);
+  destroyTarget(bloomB);
+
+  sceneTarget = createTarget(w, h, true);
+  compositeTarget = createTarget(w, h, false);
+
+  const bw = Math.max(1, Math.floor(w / 4));
+  const bh = Math.max(1, Math.floor(h / 4));
+  bloomA = createTarget(bw, bh, false);
+  bloomB = createTarget(bw, bh, false);
+}
+
+function blurPass(source, destination, x, y) {
+  gl.bindFramebuffer(gl.FRAMEBUFFER, destination.fbo);
+  gl.viewport(0, 0, destination.width, destination.height);
+  gl.useProgram(blurProgram);
+  bindTexture(source.texture, 0);
+  gl.uniform1i(BU.uTexture, 0);
+  gl.uniform2f(BU.uDirection, x, y);
+  drawFullscreen(blurProgram);
+}
+
+/* ------------------------------------------------------------------ */
+/* Interaction                                                         */
+/* ------------------------------------------------------------------ */
+
+let targetYaw = 0.55;
+let targetPitch = 0.17;
+let yaw = targetYaw;
+let pitch = targetPitch;
+let cameraDistance = 9;
+let zoom = 0;
+let dragging = false;
+let pointerX = 0, pointerY = 0;
+let previousDX = 0;
+let reversals = 0;
+let spinVelocity = 0;
+let lastInteraction = performance.now();
+let lastAgitate = 0;
+
+function agitate() {
+  storm = 1;
+  lastAgitate = performance.now();
+
+  for (const flake of flakes) {
+    const angle = Math.atan2(flake.z, flake.x);
+    const speed = 0.7 + Math.random() * 1.5;
+    flake.vx += -Math.sin(angle) * speed + (Math.random() - 0.5) * 0.9;
+    flake.vz +=  Math.cos(angle) * speed + (Math.random() - 0.5) * 0.9;
+    flake.vy += 0.25 + Math.random() * 0.95;
+  }
+
+  shakeButton.classList.remove("pulse");
+  void shakeButton.offsetWidth;
+  shakeButton.classList.add("pulse");
+}
+
+canvas.addEventListener("pointerdown", event => {
+  event.preventDefault();
+  dragging = true;
+  pointerX = event.clientX;
+  pointerY = event.clientY;
+  previousDX = 0;
+  reversals = 0;
+  spinVelocity = 0;
+  lastInteraction = performance.now();
+  canvas.classList.add("dragging");
+  canvas.setPointerCapture(event.pointerId);
+});
+
+canvas.addEventListener("pointermove", event => {
+  if (!dragging) return;
+
+  const dx = event.clientX - pointerX;
+  const dy = event.clientY - pointerY;
+  pointerX = event.clientX;
+  pointerY = event.clientY;
+
+  targetYaw += dx * 0.006;
+  targetPitch = clamp(targetPitch + dy * 0.0035, -0.04, 0.58);
+  spinVelocity = clamp(dx * 0.018, -1.25, 1.25);
+
+  if (dx * previousDX < 0 && Math.abs(dx) > 2 && Math.abs(previousDX) > 2) {
+    reversals++;
+  } else {
+    reversals = Math.max(0, reversals - 0.15);
+  }
+
+  if ((reversals >= 2 || Math.abs(dx) > 46) && performance.now() - lastAgitate > 850) {
+    agitate();
+    reversals = 0;
+  }
+
+  previousDX = dx;
+  lastInteraction = performance.now();
+});
+
+function endDrag() {
+  dragging = false;
+  canvas.classList.remove("dragging");
+  lastInteraction = performance.now();
+}
+
+canvas.addEventListener("pointerup", endDrag);
+canvas.addEventListener("pointercancel", endDrag);
+canvas.addEventListener("dblclick", agitate);
+
+canvas.addEventListener("wheel", event => {
+  event.preventDefault();
+  zoom = clamp(zoom + event.deltaY * 0.004, -2.1, 3.2);
+  lastInteraction = performance.now();
+}, { passive: false });
+
+shakeButton.addEventListener("click", async () => {
+  agitate();
+
+  if (window.DeviceMotionEvent &&
+      typeof DeviceMotionEvent.requestPermission === "function") {
+    try {
+      const permission = await DeviceMotionEvent.requestPermission();
+      if (permission === "granted") enableDeviceMotion();
+    } catch (_) {}
+  }
+});
+
+window.addEventListener("keydown", event => {
+  if (event.code === "Space" && !event.repeat && event.target !== shakeButton) {
+    event.preventDefault();
+    agitate();
+  }
+});
+
+let previousAcceleration = null;
+let lastMotionShake = 0;
+
+function handleMotion(event) {
+  const a = event.accelerationIncludingGravity;
+  if (!a) return;
+
+  const current = { x: a.x || 0, y: a.y || 0, z: a.z || 0 };
+  const now = performance.now();
+
+  if (previousAcceleration && now - lastMotionShake > 1100) {
+    const change =
+      Math.abs(current.x - previousAcceleration.x) +
+      Math.abs(current.y - previousAcceleration.y) +
+      Math.abs(current.z - previousAcceleration.z);
+
+    if (change > 31) {
+      agitate();
+      lastMotionShake = now;
+    }
+  }
+  previousAcceleration = current;
+}
+
+function enableDeviceMotion() {
+  window.addEventListener("devicemotion", handleMotion);
+}
+
+if (window.DeviceMotionEvent &&
+    typeof DeviceMotionEvent.requestPermission !== "function") {
+  enableDeviceMotion();
+}
+
+window.addEventListener("resize", resize);
+
+/* ------------------------------------------------------------------ */
+/* Render                                                              */
+/* ------------------------------------------------------------------ */
+
+const cameraTarget = [0, 2.15, 0];
+const fov = 42 * Math.PI / 180;
+let previousTime = performance.now();
+let firstFrame = true;
+
+function render(now) {
+  const dt = Math.min(0.045, Math.max(0.001, (now - previousTime) / 1000));
+  previousTime = now;
+  const time = now / 1000;
+
+  if (!dragging && now - lastInteraction > 2800) {
+    targetYaw += dt * 0.027;
+  }
+
+  if (!dragging) {
+    targetYaw += spinVelocity * dt;
+    spinVelocity *= Math.exp(-dt * 3.7);
+  }
+
+  const smoothing = 1 - Math.exp(-dt * 11);
+  yaw += (targetYaw - yaw) * smoothing;
+  pitch += (targetPitch - pitch) * smoothing;
+
+  const aspect = width / height;
+  const fitDistance = Math.max(
+    8.1,
+    4.8 / (2 * Math.tan(fov / 2) * aspect)
+  );
+  const desiredDistance = clamp(fitDistance + zoom, 6.3, 16);
+  cameraDistance += (desiredDistance - cameraDistance) * (1 - Math.exp(-dt * 6));
+
+  const cosPitch = Math.cos(pitch);
+  const eye = [
+    cameraTarget[0] + cameraDistance * cosPitch * Math.sin(yaw),
+    cameraTarget[1] + cameraDistance * Math.sin(pitch),
+    cameraTarget[2] + cameraDistance * cosPitch * Math.cos(yaw)
+  ];
+
+  const projection = perspective(fov, aspect, 0.1, 50);
+  const view = lookAt(eye, cameraTarget, [0, 1, 0]);
+  const viewProjection = multiply(projection, view);
+
+  const backward = normalize(sub(eye, cameraTarget));
+  const right = normalize(cross([0, 1, 0], backward));
+  const up = cross(backward, right);
+  const pixelScale = height / (2 * Math.tan(fov / 2));
+
+  updateSnow(dt, time);
+
+  /* Village, lights and snow into an off-screen scene. */
+  gl.bindFramebuffer(gl.FRAMEBUFFER, sceneTarget.fbo);
+  gl.viewport(0, 0, width, height);
+  gl.depthMask(true);
+  gl.clearColor(0, 0, 0, 1);
+  gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
+
+  gl.disable(gl.DEPTH_TEST);
+  gl.depthMask(false);
+  gl.disable(gl.BLEND);
+  gl.useProgram(backgroundProgram);
+  gl.uniform2f(BGU.uResolution, width, height);
+  gl.uniform1f(BGU.uTime, time);
+  drawFullscreen(backgroundProgram);
+
+  gl.enable(gl.DEPTH_TEST);
+  gl.depthFunc(gl.LEQUAL);
+  gl.depthMask(true);
+  gl.disable(gl.CULL_FACE);
+
+  gl.useProgram(sceneProgram);
+  gl.uniformMatrix4fv(SU.uVP, false, viewProjection);
+  gl.uniform3fv(SU.uEye, eye);
+
+  drawMesh(groundMesh, 0, 0.20, 46);
+  drawMesh(villageMesh, 0, 0.075, 26);
+  drawMesh(baseMesh, 0, 0.64, 78);
+  drawMesh(glowMesh, 2.25, 0, 10);
+
+  gl.useProgram(pointProgram);
+  gl.uniformMatrix4fv(PU.uView, false, view);
+  gl.uniformMatrix4fv(PU.uProj, false, projection);
+  gl.uniform1f(PU.uPixelScale, pixelScale);
+
+  gl.enable(gl.BLEND);
+  gl.depthMask(false);
+
+  gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA);
+  gl.uniform3f(PU.uTint, 0.84, 0.92, 1.0);
+  gl.uniform1f(PU.uPower, 1.35);
+  drawPoints(snowBuffer, flakes.length);
+
+  gl.blendFunc(gl.SRC_ALPHA, gl.ONE);
+  gl.uniform3f(PU.uTint, 1.0, 0.48, 0.14);
+  gl.uniform1f(PU.uPower, 2.1);
+  drawPoints(haloBuffer, lampPositions.length);
+
+  gl.depthMask(true);
+  gl.disable(gl.BLEND);
+
+  /* Soft bloom extraction and separable blur. */
+  gl.disable(gl.DEPTH_TEST);
+  gl.depthMask(false);
+
+  gl.bindFramebuffer(gl.FRAMEBUFFER, bloomA.fbo);
+  gl.viewport(0, 0, bloomA.width, bloomA.height);
+  gl.useProgram(extractProgram);
+  bindTexture(sceneTarget.texture, 0);
+  gl.uniform1i(EU.uScene, 0);
+  drawFullscreen(extractProgram);
+
+  blurPass(bloomA, bloomB, 1 / bloomA.width, 0);
+  blurPass(bloomB, bloomA, 0, 1 / bloomA.height);
+  blurPass(bloomA, bloomB, 2 / bloomA.width, 0);
+  blurPass(bloomB, bloomA, 0, 2 / bloomA.height);
+
+  /* Tone map and combine. */
+  gl.bindFramebuffer(gl.FRAMEBUFFER, compositeTarget.fbo);
+  gl.viewport(0, 0, width, height);
+  gl.useProgram(compositeProgram);
+  bindTexture(sceneTarget.texture, 0);
+  bindTexture(bloomA.texture, 1);
+  gl.uniform1i(CU.uScene, 0);
+  gl.uniform1i(CU.uBloom, 1);
+  drawFullscreen(compositeProgram);
+
+  /* Present the scene, then replace the sphere with refractive glass. */
+  gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+  gl.viewport(0, 0, width, height);
+  gl.useProgram(copyProgram);
+  bindTexture(compositeTarget.texture, 0);
+  gl.uniform1i(COPYU.uTexture, 0);
+  drawFullscreen(copyProgram);
+
+  gl.enable(gl.DEPTH_TEST);
+  gl.depthMask(true);
+  gl.clear(gl.DEPTH_BUFFER_BIT);
+  gl.useProgram(glassProgram);
+
+  gl.bindBuffer(gl.ARRAY_BUFFER, glassVertexBuffer);
+  gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, glassIndexBuffer);
+  gl.enableVertexAttribArray(GA.aPosition);
+  gl.enableVertexAttribArray(GA.aNormal);
+  gl.vertexAttribPointer(GA.aPosition, 3, gl.FLOAT, false, 24, 0);
+  gl.vertexAttribPointer(GA.aNormal, 3, gl.FLOAT, false, 24, 12);
+
+  bindTexture(compositeTarget.texture, 0);
+  gl.uniform1i(GU.uScene, 0);
+  gl.uniform2f(GU.uResolution, width, height);
+  gl.uniformMatrix4fv(GU.uVP, false, viewProjection);
+  gl.uniform3fv(GU.uEye, eye);
+  gl.uniform3fv(GU.uRight, right);
+  gl.uniform3fv(GU.uUp, up);
+  gl.uniform3fv(GU.uBack, backward);
+  gl.drawElements(gl.TRIANGLES, glassIndices.length, gl.UNSIGNED_SHORT, 0);
+
+  gl.disable(gl.DEPTH_TEST);
+
+  if (firstFrame) {
+    firstFrame = false;
+    document.body.classList.add("ready");
+  }
+
+  requestAnimationFrame(render);
+}
+
+resize();
+requestAnimationFrame(render);
+})();
+</script>
+</body>
+</html>

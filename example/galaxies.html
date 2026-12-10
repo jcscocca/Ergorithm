@@ -1,0 +1,1172 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="theme-color" content="#03030b">
+  <title>Tidal Dance — A Spiral Galaxy Encounter</title>
+  <style>
+    :root {
+      color-scheme: dark;
+      --ink: #f1f0ff;
+      --muted: rgba(220, 220, 245, 0.48);
+      --line: rgba(255, 255, 255, 0.11);
+      --accent: #b7acff;
+    }
+
+    * { box-sizing: border-box; }
+
+    html, body {
+      width: 100%;
+      height: 100%;
+      margin: 0;
+      overflow: hidden;
+      background: #020208;
+    }
+
+    body {
+      color: var(--ink);
+      font-family: Inter, ui-sans-serif, -apple-system, BlinkMacSystemFont,
+        "Segoe UI", sans-serif;
+      -webkit-font-smoothing: antialiased;
+      user-select: none;
+    }
+
+    canvas {
+      position: fixed;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      display: block;
+      cursor: grab;
+      touch-action: none;
+    }
+
+    canvas.dragging { cursor: grabbing; }
+
+    .vignette {
+      position: fixed;
+      inset: 0;
+      z-index: 1;
+      pointer-events: none;
+      background:
+        radial-gradient(ellipse at center, transparent 42%, rgba(0, 0, 8, 0.38) 100%);
+    }
+
+    .brand {
+      position: fixed;
+      z-index: 2;
+      top: 32px;
+      left: 36px;
+      pointer-events: none;
+      animation: arrive 1.4s ease-out both;
+    }
+
+    .eyebrow {
+      margin-bottom: 10px;
+      color: rgba(205, 201, 255, 0.56);
+      font-size: 9px;
+      font-weight: 600;
+      letter-spacing: 0.34em;
+    }
+
+    h1 {
+      margin: 0;
+      font-size: clamp(25px, 3vw, 40px);
+      font-weight: 250;
+      line-height: 1.05;
+      letter-spacing: 0.055em;
+    }
+
+    .brand p {
+      margin: 12px 0 0;
+      color: var(--muted);
+      font-size: 11px;
+      font-weight: 400;
+      letter-spacing: 0.08em;
+    }
+
+    .status {
+      position: fixed;
+      z-index: 2;
+      top: 35px;
+      right: 36px;
+      display: grid;
+      justify-items: end;
+      gap: 9px;
+      pointer-events: none;
+      animation: arrive 1.4s 0.15s ease-out both;
+    }
+
+    .status-line {
+      display: flex;
+      align-items: center;
+      gap: 9px;
+      color: rgba(235, 235, 255, 0.7);
+      font-size: 9px;
+      font-weight: 600;
+      letter-spacing: 0.2em;
+    }
+
+    .status-dot {
+      width: 5px;
+      height: 5px;
+      border-radius: 50%;
+      background: #9fffd9;
+      box-shadow: 0 0 10px #77ffc5;
+      transition: 0.3s ease;
+    }
+
+    body.paused .status-dot {
+      background: #ffd29f;
+      box-shadow: 0 0 10px #ffad66;
+    }
+
+    .particle-count {
+      color: rgba(220, 220, 245, 0.35);
+      font-size: 9px;
+      letter-spacing: 0.12em;
+    }
+
+    .telemetry {
+      position: fixed;
+      z-index: 2;
+      left: 36px;
+      bottom: 35px;
+      display: grid;
+      gap: 7px;
+      pointer-events: none;
+      animation: arrive 1.4s 0.3s ease-out both;
+    }
+
+    .telemetry span {
+      color: rgba(220, 220, 245, 0.34);
+      font-size: 8px;
+      font-weight: 600;
+      letter-spacing: 0.27em;
+    }
+
+    .telemetry strong {
+      font-size: 14px;
+      font-weight: 350;
+      font-variant-numeric: tabular-nums;
+      letter-spacing: 0.12em;
+    }
+
+    .controls {
+      position: fixed;
+      z-index: 3;
+      left: 50%;
+      bottom: 27px;
+      transform: translateX(-50%);
+      display: flex;
+      align-items: center;
+      gap: 4px;
+      padding: 7px;
+      border: 1px solid var(--line);
+      border-radius: 17px;
+      background: rgba(8, 8, 22, 0.64);
+      box-shadow:
+        0 16px 50px rgba(0, 0, 0, 0.42),
+        inset 0 1px 0 rgba(255, 255, 255, 0.035);
+      backdrop-filter: blur(20px) saturate(130%);
+      -webkit-backdrop-filter: blur(20px) saturate(130%);
+      animation: controls-arrive 1.2s 0.35s ease-out both;
+    }
+
+    button {
+      appearance: none;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 7px;
+      min-height: 37px;
+      padding: 0 13px;
+      border: 0;
+      border-radius: 11px;
+      outline: 0;
+      background: transparent;
+      color: rgba(240, 240, 255, 0.8);
+      font: inherit;
+      font-size: 10px;
+      font-weight: 550;
+      letter-spacing: 0.06em;
+      cursor: pointer;
+      transition: background 0.2s, color 0.2s, opacity 0.2s;
+    }
+
+    button svg {
+      width: 12px;
+      height: 12px;
+      fill: currentColor;
+    }
+
+    button:hover:not(:disabled) {
+      color: white;
+      background: rgba(255, 255, 255, 0.075);
+    }
+
+    button:active:not(:disabled) {
+      background: rgba(255, 255, 255, 0.12);
+    }
+
+    button:disabled {
+      opacity: 0.27;
+      cursor: default;
+    }
+
+    button:focus-visible,
+    input:focus-visible {
+      outline: 1px solid rgba(183, 172, 255, 0.8);
+      outline-offset: 3px;
+    }
+
+    .speed-control {
+      display: flex;
+      align-items: center;
+      gap: 11px;
+      height: 37px;
+      margin-left: 4px;
+      padding: 0 11px 0 16px;
+      border-left: 1px solid rgba(255, 255, 255, 0.09);
+    }
+
+    .speed-control label {
+      color: rgba(220, 220, 245, 0.4);
+      font-size: 8px;
+      font-weight: 650;
+      letter-spacing: 0.18em;
+    }
+
+    input[type="range"] {
+      appearance: none;
+      -webkit-appearance: none;
+      width: 104px;
+      height: 3px;
+      margin: 0;
+      border-radius: 4px;
+      outline: none;
+      background: linear-gradient(90deg, #776bb4, #c2baff);
+      cursor: pointer;
+    }
+
+    input[type="range"]::-webkit-slider-thumb {
+      appearance: none;
+      -webkit-appearance: none;
+      width: 12px;
+      height: 12px;
+      border: 2px solid rgba(235, 232, 255, 0.9);
+      border-radius: 50%;
+      background: #242039;
+      box-shadow: 0 0 10px rgba(177, 163, 255, 0.45);
+    }
+
+    input[type="range"]::-moz-range-thumb {
+      width: 9px;
+      height: 9px;
+      border: 2px solid rgba(235, 232, 255, 0.9);
+      border-radius: 50%;
+      background: #242039;
+      box-shadow: 0 0 10px rgba(177, 163, 255, 0.45);
+    }
+
+    output {
+      min-width: 34px;
+      color: rgba(239, 237, 255, 0.75);
+      font-size: 10px;
+      font-variant-numeric: tabular-nums;
+      letter-spacing: 0.04em;
+    }
+
+    .hint {
+      position: fixed;
+      z-index: 2;
+      left: 50%;
+      bottom: 91px;
+      transform: translateX(-50%);
+      color: rgba(220, 220, 245, 0.3);
+      font-size: 8px;
+      letter-spacing: 0.16em;
+      white-space: nowrap;
+      pointer-events: none;
+      animation: arrive 1.4s 0.7s ease-out both;
+    }
+
+    #fallback {
+      position: fixed;
+      inset: 0;
+      z-index: 10;
+      display: none;
+      place-items: center;
+      padding: 30px;
+      background: #03030b;
+      color: rgba(255, 255, 255, 0.75);
+      text-align: center;
+      line-height: 1.7;
+      user-select: text;
+    }
+
+    @keyframes arrive {
+      from { opacity: 0; transform: translateY(7px); }
+      to { opacity: 1; transform: translateY(0); }
+    }
+
+    @keyframes controls-arrive {
+      from { opacity: 0; transform: translate(-50%, 8px); }
+      to { opacity: 1; transform: translate(-50%, 0); }
+    }
+
+    @media (max-width: 720px) {
+      .brand { top: 24px; left: 23px; }
+      .brand p, .status, .telemetry, .hint { display: none; }
+      .controls {
+        bottom: 16px;
+        width: calc(100% - 24px);
+        justify-content: center;
+        gap: 0;
+        padding: 6px;
+      }
+      button { padding: 0 9px; font-size: 9px; }
+      .speed-control { gap: 8px; padding: 0 7px 0 10px; }
+      .speed-control label { display: none; }
+      input[type="range"] { width: 72px; }
+    }
+
+    @media (prefers-reduced-motion: reduce) {
+      .brand, .status, .telemetry, .hint, .controls { animation: none; }
+    }
+  </style>
+</head>
+<body>
+  <canvas id="universe" role="img" aria-label="Interactive simulation of two colliding spiral galaxies"></canvas>
+  <div class="vignette"></div>
+
+  <header class="brand">
+    <div class="eyebrow">DEEP FIELD · 01</div>
+    <h1>Tidal Dance</h1>
+    <p>Two spiral galaxies. One gravitational embrace.</p>
+  </header>
+
+  <div class="status">
+    <div class="status-line">
+      <span class="status-dot"></span>
+      <span id="statusText">SIMULATION RUNNING</span>
+    </div>
+    <div class="particle-count">42,000 STARS &nbsp;·&nbsp; 8,000 DUST</div>
+  </div>
+
+  <div class="telemetry">
+    <span>SIMULATION TIME</span>
+    <strong id="timeReadout">T + 0.0</strong>
+  </div>
+
+  <div class="hint">DRAG TO ORBIT &nbsp;·&nbsp; SCROLL TO ZOOM &nbsp;·&nbsp; DOUBLE-CLICK TO RESET VIEW</div>
+
+  <div class="controls">
+    <button id="playButton" type="button" aria-label="Play simulation">
+      <svg viewBox="0 0 12 12" aria-hidden="true"><path d="M3 1.8 10 6 3 10.2Z"/></svg>
+      Play
+    </button>
+    <button id="pauseButton" type="button" aria-label="Pause simulation">
+      <svg viewBox="0 0 12 12" aria-hidden="true"><path d="M2.5 2h2.2v8H2.5zm4.8 0h2.2v8H7.3z"/></svg>
+      Pause
+    </button>
+    <button id="restartButton" type="button" aria-label="Restart simulation">
+      <svg viewBox="0 0 12 12" aria-hidden="true"><path d="M10.2 5.1A4.3 4.3 0 1 0 10 7.7l-1.1-.7a3.1 3.1 0 1 1 .2-1.7l1-.2ZM7.1 3.8h3.5v3.5h-1V5.5L8 7 7.3 6.3 8.8 4.8H7.1Z"/></svg>
+      Restart
+    </button>
+    <div class="speed-control">
+      <label for="speed">SPEED</label>
+      <input id="speed" type="range" min="0.1" max="4" step="0.1" value="1" aria-label="Simulation speed">
+      <output id="speedValue" for="speed">1.0×</output>
+    </div>
+  </div>
+
+  <div id="fallback">This simulation requires WebGL.<br>Please open it in a current browser with hardware acceleration enabled.</div>
+
+  <script>
+    (() => {
+      "use strict";
+
+      const canvas = document.getElementById("universe");
+      const fallback = document.getElementById("fallback");
+      const gl = canvas.getContext("webgl", {
+        alpha: false,
+        antialias: false,
+        depth: false,
+        stencil: false,
+        powerPreference: "high-performance"
+      }) || canvas.getContext("experimental-webgl");
+
+      if (!gl) {
+        fallback.style.display = "grid";
+        return;
+      }
+
+      /* ------------------------------ Shaders ------------------------------ */
+
+      const backgroundVertexSource = `
+        attribute vec2 aPosition;
+        void main() {
+          gl_Position = vec4(aPosition, 0.0, 1.0);
+        }
+      `;
+
+      const backgroundFragmentSource = `
+        #ifdef GL_FRAGMENT_PRECISION_HIGH
+          precision highp float;
+        #else
+          precision mediump float;
+        #endif
+
+        uniform vec2 uResolution;
+
+        float hash(vec2 p) {
+          return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453123);
+        }
+
+        float noise(vec2 p) {
+          vec2 i = floor(p);
+          vec2 f = fract(p);
+          f = f * f * (3.0 - 2.0 * f);
+          return mix(
+            mix(hash(i), hash(i + vec2(1.0, 0.0)), f.x),
+            mix(hash(i + vec2(0.0, 1.0)), hash(i + vec2(1.0, 1.0)), f.x),
+            f.y
+          );
+        }
+
+        float fbm(vec2 p) {
+          float value = 0.0;
+          float amplitude = 0.5;
+          for (int i = 0; i < 4; i++) {
+            value += amplitude * noise(p);
+            p = p * 2.03 + vec2(17.2, 9.2);
+            amplitude *= 0.5;
+          }
+          return value;
+        }
+
+        float starLayer(vec2 p, float scale, float threshold) {
+          vec2 grid = p * scale;
+          vec2 id = floor(grid);
+          vec2 cell = fract(grid) - 0.5;
+          float h = hash(id);
+          vec2 offset = vec2(
+            hash(id + vec2(17.0, 9.0)),
+            hash(id + vec2(31.0, 47.0))
+          ) - 0.5;
+          float d = length(cell - offset * 0.72);
+          return smoothstep(threshold, 1.0, h) * exp(-d * d * 520.0);
+        }
+
+        void main() {
+          vec2 uv = gl_FragCoord.xy / uResolution.xy;
+          vec2 p = vec2(uv.x * uResolution.x / uResolution.y, uv.y);
+
+          float cloud = fbm(p * 2.35 + vec2(4.2, 1.3));
+          float fineCloud = fbm(p * 5.0 + vec2(cloud * 1.7, 2.4));
+
+          vec3 color = mix(
+            vec3(0.002, 0.003, 0.010),
+            vec3(0.010, 0.004, 0.024),
+            uv.y
+          );
+
+          color += vec3(0.030, 0.013, 0.060) * smoothstep(0.36, 0.79, cloud);
+          color += vec3(0.006, 0.016, 0.038) * fineCloud * 0.42;
+
+          float distantStars = starLayer(p, 170.0, 0.991);
+          float brightStars = starLayer(p, 53.0, 0.9975);
+          color += vec3(0.58, 0.67, 1.0) * distantStars * 0.8;
+          color += vec3(1.0, 0.86, 0.72) * brightStars * 1.2;
+
+          float edge = smoothstep(
+            0.22, 0.78,
+            length((uv - 0.5) * vec2(1.0, 0.85))
+          );
+          color *= 1.0 - edge * 0.43;
+
+          gl_FragColor = vec4(color, 1.0);
+        }
+      `;
+
+      const particleVertexSource = `
+        attribute vec3 aPosition;
+        attribute vec4 aColor;
+        attribute vec3 aInfo;
+
+        uniform mat4 uProjection;
+        uniform mat4 uView;
+        uniform float uPointScale;
+
+        varying vec4 vColor;
+        varying float vDust;
+        varying float vBright;
+
+        void main() {
+          vec4 viewPosition = uView * vec4(aPosition, 1.0);
+          gl_Position = uProjection * viewPosition;
+
+          float depth = max(0.1, -viewPosition.z);
+          gl_PointSize = clamp(aInfo.x * uPointScale / depth, 0.75, 78.0);
+
+          vColor = aColor;
+          vDust = aInfo.y;
+          vBright = aInfo.z;
+        }
+      `;
+
+      const particleFragmentSource = `
+        #ifdef GL_FRAGMENT_PRECISION_HIGH
+          precision highp float;
+        #else
+          precision mediump float;
+        #endif
+
+        varying vec4 vColor;
+        varying float vDust;
+        varying float vBright;
+
+        void main() {
+          vec2 uv = gl_PointCoord * 2.0 - 1.0;
+          float r2 = dot(uv, uv);
+          if (r2 > 1.0) discard;
+
+          float d = sqrt(r2);
+          float alpha;
+          vec3 color = vColor.rgb;
+
+          if (vDust > 0.5) {
+            float cloud = exp(-3.4 * r2) * (1.0 - smoothstep(0.55, 1.0, d));
+            alpha = cloud * 0.16 * vColor.a;
+            color *= 0.86 + 0.14 * (1.0 - d);
+          } else {
+            float core = exp(-r2 * 24.0);
+            float halo = exp(-r2 * 4.5) * 0.24;
+            float edge = 1.0 - smoothstep(0.65, 1.0, d);
+            float spikes = 0.0;
+
+            if (vBright > 0.5) {
+              vec2 q = abs(uv);
+              spikes = (
+                exp(-q.x * 70.0) * exp(-q.y * 7.0) +
+                exp(-q.y * 70.0) * exp(-q.x * 7.0)
+              ) * 0.12;
+              spikes *= 1.0 - smoothstep(0.4, 1.0, d);
+            }
+
+            alpha = ((core + halo) * edge * 0.72 + spikes) * vColor.a;
+            color = mix(color, vec3(1.0), core * 0.55);
+          }
+
+          gl_FragColor = vec4(color, alpha);
+        }
+      `;
+
+      function compileShader(type, source) {
+        const shader = gl.createShader(type);
+        gl.shaderSource(shader, source);
+        gl.compileShader(shader);
+        if (!gl.getShaderParameter(shader, gl.COMPILE_STATUS)) {
+          const message = gl.getShaderInfoLog(shader);
+          gl.deleteShader(shader);
+          throw new Error(message);
+        }
+        return shader;
+      }
+
+      function createProgram(vertexSource, fragmentSource) {
+        const vertex = compileShader(gl.VERTEX_SHADER, vertexSource);
+        const fragment = compileShader(gl.FRAGMENT_SHADER, fragmentSource);
+        const program = gl.createProgram();
+        gl.attachShader(program, vertex);
+        gl.attachShader(program, fragment);
+        gl.linkProgram(program);
+        if (!gl.getProgramParameter(program, gl.LINK_STATUS)) {
+          throw new Error(gl.getProgramInfoLog(program));
+        }
+        gl.deleteShader(vertex);
+        gl.deleteShader(fragment);
+        return program;
+      }
+
+      let backgroundProgram, particleProgram;
+      try {
+        backgroundProgram = createProgram(backgroundVertexSource, backgroundFragmentSource);
+        particleProgram = createProgram(particleVertexSource, particleFragmentSource);
+      } catch (error) {
+        fallback.style.display = "grid";
+        fallback.textContent = "The graphics shader could not be initialized. " + error.message;
+        return;
+      }
+
+      const backgroundPositionLocation = gl.getAttribLocation(backgroundProgram, "aPosition");
+      const backgroundResolutionLocation = gl.getUniformLocation(backgroundProgram, "uResolution");
+
+      const particleLocations = {
+        position: gl.getAttribLocation(particleProgram, "aPosition"),
+        color: gl.getAttribLocation(particleProgram, "aColor"),
+        info: gl.getAttribLocation(particleProgram, "aInfo")
+      };
+
+      const particleUniforms = {
+        projection: gl.getUniformLocation(particleProgram, "uProjection"),
+        view: gl.getUniformLocation(particleProgram, "uView"),
+        pointScale: gl.getUniformLocation(particleProgram, "uPointScale")
+      };
+
+      /* ----------------------------- Simulation ---------------------------- */
+
+      const STAR_COUNT = 42000;
+      const DUST_COUNT = 8000;
+      const TOTAL_COUNT = STAR_COUNT + DUST_COUNT;
+      const STARS_PER_GALAXY = STAR_COUNT / 2;
+      const DUST_PER_GALAXY = DUST_COUNT / 2;
+
+      const CORE_MASS = 2200;
+      const STAR_SOFTENING = 0.9;
+      const FIXED_DT = 0.0035;
+      const INITIAL_CORE_POSITION = [-24, 1.5, 6, 24, -1.5, -6];
+      const INITIAL_CORE_VELOCITY = [4, 0, -0.65, -4, 0, 0.65];
+
+      const positions = new Float32Array(TOTAL_COUNT * 3);
+      const velocities = new Float32Array(TOTAL_COUNT * 3);
+      const colors = new Float32Array(TOTAL_COUNT * 4);
+      const infos = new Float32Array(TOTAL_COUNT * 3);
+      const corePosition = new Float64Array(6);
+      const coreVelocity = new Float64Array(6);
+
+      let simulationTime = 0;
+      let accumulator = 0;
+      let playbackSpeed = 1;
+      let playing = true;
+
+      function gaussian() {
+        let u = 0;
+        let v = 0;
+        while (u === 0) u = Math.random();
+        while (v === 0) v = Math.random();
+        return Math.sqrt(-2 * Math.log(u)) * Math.cos(Math.PI * 2 * v);
+      }
+
+      function rotationMatrix(rx, ry, rz) {
+        const sx = Math.sin(rx), cx = Math.cos(rx);
+        const sy = Math.sin(ry), cy = Math.cos(ry);
+        const sz = Math.sin(rz), cz = Math.cos(rz);
+        return [
+          cz * cy, cz * sy * sx - sz * cx, cz * sy * cx + sz * sx,
+          sz * cy, sz * sy * sx + cz * cx, sz * sy * cx - cz * sx,
+          -sy, cy * sx, cy * cx
+        ];
+      }
+
+      const rotations = [
+        rotationMatrix(0.52, 0.12, -0.34),
+        rotationMatrix(-0.46, -0.22, 0.48)
+      ];
+
+      function rotateVector(m, x, y, z) {
+        return [
+          m[0] * x + m[1] * y + m[2] * z,
+          m[3] * x + m[4] * y + m[5] * z,
+          m[6] * x + m[7] * y + m[8] * z
+        ];
+      }
+
+      function sampleRadius(maximum) {
+        let radius;
+        do {
+          radius = -3.0 * Math.log(1 - Math.random());
+        } while (radius > maximum);
+        return radius;
+      }
+
+      function circularSpeed(radius) {
+        const q = radius * radius + STAR_SOFTENING * STAR_SOFTENING;
+        return Math.sqrt(CORE_MASS * radius * radius / (q * Math.sqrt(q)));
+      }
+
+      function createParticle(index, galaxy, dust) {
+        const bulge = !dust && Math.random() < 0.19;
+        let radius, angle;
+        let lx, ly, lz, lvx, lvy, lvz;
+
+        if (bulge) {
+          radius = Math.pow(Math.random(), 1.6) * 4.8;
+          const cosTheta = Math.random() * 2 - 1;
+          const sinTheta = Math.sqrt(1 - cosTheta * cosTheta);
+          const azimuth = Math.random() * Math.PI * 2;
+
+          lx = radius * sinTheta * Math.cos(azimuth);
+          ly = radius * cosTheta * 0.72;
+          lz = radius * sinTheta * Math.sin(azimuth);
+
+          const orbitalSpeed = circularSpeed(Math.max(0.1, radius * sinTheta)) * 0.62;
+          lvx = -Math.sin(azimuth) * orbitalSpeed + gaussian() * 0.75;
+          lvy = gaussian() * 0.75;
+          lvz = Math.cos(azimuth) * orbitalSpeed + gaussian() * 0.75;
+          angle = azimuth;
+        } else {
+          radius = sampleRadius(dust ? 12.5 : 12.0);
+          const arm = Math.random() < 0.5 ? 0 : Math.PI;
+          const spiral = arm + 3.4 * Math.log(radius + 1);
+          const armProbability = dust ? 0.84 : 0.69;
+          const scatter = dust ? 0.11 : 0.19 + radius * 0.004;
+
+          angle = Math.random() < armProbability
+            ? spiral + gaussian() * scatter
+            : Math.random() * Math.PI * 2;
+
+          lx = radius * Math.cos(angle);
+          lz = radius * Math.sin(angle);
+          ly = gaussian() * (dust ? 0.06 + radius * 0.012 : 0.09 + radius * 0.022);
+
+          const orbitalSpeed = circularSpeed(radius) *
+            (dust ? 1.0 : 0.96 + Math.random() * 0.08);
+          const dispersion = dust ? 0.08 : 0.28;
+
+          lvx = -Math.sin(angle) * orbitalSpeed + gaussian() * dispersion;
+          lvy = gaussian() * dispersion;
+          lvz = Math.cos(angle) * orbitalSpeed + gaussian() * dispersion;
+        }
+
+        const p = rotateVector(rotations[galaxy], lx, ly, lz);
+        const v = rotateVector(rotations[galaxy], lvx, lvy, lvz);
+        const offset = index * 3;
+        const coreOffset = galaxy * 3;
+
+        positions[offset] = corePosition[coreOffset] + p[0];
+        positions[offset + 1] = corePosition[coreOffset + 1] + p[1];
+        positions[offset + 2] = corePosition[coreOffset + 2] + p[2];
+
+        velocities[offset] = coreVelocity[coreOffset] + v[0];
+        velocities[offset + 1] = coreVelocity[coreOffset + 1] + v[1];
+        velocities[offset + 2] = coreVelocity[coreOffset + 2] + v[2];
+
+        const colorOffset = index * 4;
+
+        if (dust) {
+          const q = Math.random();
+          let r, g, b;
+          if (q < 0.42) {
+            r = 0.19; g = 0.29; b = 0.68;
+          } else if (q < 0.75) {
+            r = 0.40; g = 0.17; b = 0.55;
+          } else {
+            r = 0.62; g = 0.19; b = 0.25;
+          }
+          const luminosity = 0.8 + Math.random() * 0.35;
+          colors[colorOffset] = r * luminosity;
+          colors[colorOffset + 1] = g * luminosity;
+          colors[colorOffset + 2] = b * luminosity;
+          colors[colorOffset + 3] = 0.3 + Math.random() * 0.35;
+
+          infos[offset] = 0.65 + Math.pow(Math.random(), 0.7) * 1.4;
+          infos[offset + 1] = 1;
+          infos[offset + 2] = 0;
+        } else {
+          const q = Math.random();
+          const jitter = () => (Math.random() - 0.5) * 0.05;
+          let r, g, b;
+
+          if (bulge || radius < 1.7) {
+            r = 1.0;
+            g = 0.72 + Math.random() * 0.22;
+            b = 0.48 + Math.random() * 0.28;
+          } else if (q < 0.17) {
+            r = 0.53 + Math.random() * 0.12;
+            g = 0.68 + Math.random() * 0.15;
+            b = 1.0;
+          } else if (q > 0.965) {
+            r = 1.0;
+            g = 0.43 + Math.random() * 0.17;
+            b = 0.29 + Math.random() * 0.13;
+          } else {
+            const t = Math.min(1, radius / 12);
+            r = 0.93 - 0.38 * t + jitter();
+            g = 0.87 - 0.12 * t + jitter();
+            b = 0.78 + 0.22 * t + jitter();
+          }
+
+          colors[colorOffset] = r;
+          colors[colorOffset + 1] = g;
+          colors[colorOffset + 2] = b;
+          colors[colorOffset + 3] = 0.65 + Math.random() * 0.35;
+
+          const bright = Math.random() < 0.025;
+          infos[offset] = bright
+            ? 0.28 + Math.random() * 0.25
+            : 0.065 + Math.pow(Math.random(), 3) * 0.19;
+          infos[offset + 1] = 0;
+          infos[offset + 2] = bright ? 1 : 0;
+        }
+      }
+
+      function generateUniverse() {
+        corePosition.set(INITIAL_CORE_POSITION);
+        coreVelocity.set(INITIAL_CORE_VELOCITY);
+        simulationTime = 0;
+
+        for (let galaxy = 0; galaxy < 2; galaxy++) {
+          for (let i = 0; i < STARS_PER_GALAXY; i++) {
+            createParticle(galaxy * STARS_PER_GALAXY + i, galaxy, false);
+          }
+          for (let i = 0; i < DUST_PER_GALAXY; i++) {
+            createParticle(STAR_COUNT + galaxy * DUST_PER_GALAXY + i, galaxy, true);
+          }
+        }
+      }
+
+      // Stars and dust are test particles in the evolving potential of two
+      // softened galactic cores. Differential gravity naturally raises tides.
+      function physicsStep(dt) {
+        const dx = corePosition[3] - corePosition[0];
+        const dy = corePosition[4] - corePosition[1];
+        const dz = corePosition[5] - corePosition[2];
+        const coreR2 = dx * dx + dy * dy + dz * dz + 4.0;
+        const coreFactor = CORE_MASS / (coreR2 * Math.sqrt(coreR2));
+
+        coreVelocity[0] += dx * coreFactor * dt;
+        coreVelocity[1] += dy * coreFactor * dt;
+        coreVelocity[2] += dz * coreFactor * dt;
+        coreVelocity[3] -= dx * coreFactor * dt;
+        coreVelocity[4] -= dy * coreFactor * dt;
+        coreVelocity[5] -= dz * coreFactor * dt;
+
+        for (let j = 0; j < 2; j++) {
+          const o = j * 3;
+          corePosition[o] += coreVelocity[o] * dt;
+          corePosition[o + 1] += coreVelocity[o + 1] * dt;
+          corePosition[o + 2] += coreVelocity[o + 2] * dt;
+        }
+
+        const softening = STAR_SOFTENING * STAR_SOFTENING;
+
+        for (let i = 0; i < TOTAL_COUNT; i++) {
+          const o = i * 3;
+          const px = positions[o];
+          const py = positions[o + 1];
+          const pz = positions[o + 2];
+          let ax = 0, ay = 0, az = 0;
+
+          for (let j = 0; j < 2; j++) {
+            const c = j * 3;
+            const rx = corePosition[c] - px;
+            const ry = corePosition[c + 1] - py;
+            const rz = corePosition[c + 2] - pz;
+            const r2 = rx * rx + ry * ry + rz * rz + softening;
+            const factor = CORE_MASS / (r2 * Math.sqrt(r2));
+            ax += rx * factor;
+            ay += ry * factor;
+            az += rz * factor;
+          }
+
+          const vx = velocities[o] + ax * dt;
+          const vy = velocities[o + 1] + ay * dt;
+          const vz = velocities[o + 2] + az * dt;
+
+          velocities[o] = vx;
+          velocities[o + 1] = vy;
+          velocities[o + 2] = vz;
+          positions[o] = px + vx * dt;
+          positions[o + 1] = py + vy * dt;
+          positions[o + 2] = pz + vz * dt;
+        }
+
+        simulationTime += dt;
+      }
+
+      /* --------------------------- GPU buffers ----------------------------- */
+
+      generateUniverse();
+
+      const buffers = {
+        background: gl.createBuffer(),
+        position: gl.createBuffer(),
+        color: gl.createBuffer(),
+        info: gl.createBuffer()
+      };
+
+      gl.bindBuffer(gl.ARRAY_BUFFER, buffers.background);
+      gl.bufferData(
+        gl.ARRAY_BUFFER,
+        new Float32Array([-1, -1, 3, -1, -1, 3]),
+        gl.STATIC_DRAW
+      );
+
+      gl.bindBuffer(gl.ARRAY_BUFFER, buffers.position);
+      gl.bufferData(gl.ARRAY_BUFFER, positions, gl.DYNAMIC_DRAW);
+
+      gl.bindBuffer(gl.ARRAY_BUFFER, buffers.color);
+      gl.bufferData(gl.ARRAY_BUFFER, colors, gl.STATIC_DRAW);
+
+      gl.bindBuffer(gl.ARRAY_BUFFER, buffers.info);
+      gl.bufferData(gl.ARRAY_BUFFER, infos, gl.STATIC_DRAW);
+
+      /* ------------------------------- Camera ------------------------------ */
+
+      let theta = 0.15;
+      let phi = 1.12;
+      let cameraRadius = 68;
+      let targetTheta = theta;
+      let targetPhi = phi;
+      let targetRadius = cameraRadius;
+      let autoOrbit = true;
+      let dragging = false;
+      let pointerX = 0;
+      let pointerY = 0;
+
+      canvas.addEventListener("pointerdown", event => {
+        dragging = true;
+        autoOrbit = false;
+        pointerX = event.clientX;
+        pointerY = event.clientY;
+        canvas.setPointerCapture(event.pointerId);
+        canvas.classList.add("dragging");
+      });
+
+      canvas.addEventListener("pointermove", event => {
+        if (!dragging) return;
+        const dx = event.clientX - pointerX;
+        const dy = event.clientY - pointerY;
+        pointerX = event.clientX;
+        pointerY = event.clientY;
+
+        targetTheta -= dx * 0.005;
+        targetPhi -= dy * 0.005;
+        targetPhi = Math.max(0.18, Math.min(Math.PI - 0.18, targetPhi));
+      });
+
+      function endDrag(event) {
+        dragging = false;
+        canvas.classList.remove("dragging");
+        if (event.pointerId !== undefined && canvas.hasPointerCapture(event.pointerId)) {
+          canvas.releasePointerCapture(event.pointerId);
+        }
+      }
+
+      canvas.addEventListener("pointerup", endDrag);
+      canvas.addEventListener("pointercancel", endDrag);
+
+      canvas.addEventListener("wheel", event => {
+        event.preventDefault();
+        autoOrbit = false;
+        targetRadius *= Math.exp(event.deltaY * 0.001);
+        targetRadius = Math.max(28, Math.min(145, targetRadius));
+      }, { passive: false });
+
+      canvas.addEventListener("dblclick", () => {
+        targetTheta = 0.15;
+        targetPhi = 1.12;
+        targetRadius = 68;
+        autoOrbit = false;
+      });
+
+      function perspective(fov, aspect, near, far) {
+        const f = 1 / Math.tan(fov / 2);
+        const nf = 1 / (near - far);
+        return new Float32Array([
+          f / aspect, 0, 0, 0,
+          0, f, 0, 0,
+          0, 0, (far + near) * nf, -1,
+          0, 0, 2 * far * near * nf, 0
+        ]);
+      }
+
+      function lookAt(eye, target, up) {
+        let zx = eye[0] - target[0];
+        let zy = eye[1] - target[1];
+        let zz = eye[2] - target[2];
+        let length = Math.hypot(zx, zy, zz);
+        zx /= length; zy /= length; zz /= length;
+
+        let xx = zz;
+        let xy = 0;
+        let xz = -zx;
+        length = Math.hypot(xx, xy, xz);
+        xx /= length; xy /= length; xz /= length;
+
+        const yx = zy * xz - zz * xy;
+        const yy = zz * xx - zx * xz;
+        const yz = zx * xy - zy * xx;
+
+        return new Float32Array([
+          xx, yx, zx, 0,
+          xy, yy, zy, 0,
+          xz, yz, zz, 0,
+          -(xx * eye[0] + xy * eye[1] + xz * eye[2]),
+          -(yx * eye[0] + yy * eye[1] + yz * eye[2]),
+          -(zx * eye[0] + zy * eye[1] + zz * eye[2]),
+          1
+        ]);
+      }
+
+      /* -------------------------------- UI --------------------------------- */
+
+      const playButton = document.getElementById("playButton");
+      const pauseButton = document.getElementById("pauseButton");
+      const restartButton = document.getElementById("restartButton");
+      const speedSlider = document.getElementById("speed");
+      const speedValue = document.getElementById("speedValue");
+      const statusText = document.getElementById("statusText");
+      const timeReadout = document.getElementById("timeReadout");
+
+      function setPlaying(value) {
+        playing = value;
+        accumulator = 0;
+        playButton.disabled = playing;
+        pauseButton.disabled = !playing;
+        statusText.textContent = playing ? "SIMULATION RUNNING" : "SIMULATION PAUSED";
+        document.body.classList.toggle("paused", !playing);
+      }
+
+      function restart() {
+        generateUniverse();
+
+        gl.bindBuffer(gl.ARRAY_BUFFER, buffers.position);
+        gl.bufferSubData(gl.ARRAY_BUFFER, 0, positions);
+        gl.bindBuffer(gl.ARRAY_BUFFER, buffers.color);
+        gl.bufferSubData(gl.ARRAY_BUFFER, 0, colors);
+        gl.bindBuffer(gl.ARRAY_BUFFER, buffers.info);
+        gl.bufferSubData(gl.ARRAY_BUFFER, 0, infos);
+
+        setPlaying(true);
+      }
+
+      playButton.addEventListener("click", () => setPlaying(true));
+      pauseButton.addEventListener("click", () => setPlaying(false));
+      restartButton.addEventListener("click", restart);
+
+      speedSlider.addEventListener("input", () => {
+        playbackSpeed = Number(speedSlider.value);
+        speedValue.textContent = playbackSpeed.toFixed(1) + "×";
+      });
+
+      window.addEventListener("keydown", event => {
+        const tag = event.target && event.target.tagName;
+        if (tag === "INPUT" || tag === "BUTTON") return;
+
+        if (event.code === "Space") {
+          event.preventDefault();
+          setPlaying(!playing);
+        } else if (event.code === "KeyR") {
+          restart();
+        }
+      });
+
+      setPlaying(true);
+
+      /* ------------------------------ Rendering ---------------------------- */
+
+      function resize() {
+        const dpr = Math.min(window.devicePixelRatio || 1, 2);
+        const width = Math.max(1, Math.floor(canvas.clientWidth * dpr));
+        const height = Math.max(1, Math.floor(canvas.clientHeight * dpr));
+        if (canvas.width !== width || canvas.height !== height) {
+          canvas.width = width;
+          canvas.height = height;
+          gl.viewport(0, 0, width, height);
+        }
+      }
+
+      let lastTime = performance.now();
+
+      document.addEventListener("visibilitychange", () => {
+        lastTime = performance.now();
+      });
+
+      function frame(now) {
+        const realDt = Math.min(0.05, Math.max(0, (now - lastTime) / 1000));
+        lastTime = now;
+        resize();
+
+        if (playing) {
+          accumulator += realDt * playbackSpeed * 0.42;
+          let steps = 0;
+
+          while (accumulator >= FIXED_DT && steps < 24) {
+            physicsStep(FIXED_DT);
+            accumulator -= FIXED_DT;
+            steps++;
+          }
+
+          if (steps === 24) accumulator = 0;
+
+          if (steps > 0) {
+            gl.bindBuffer(gl.ARRAY_BUFFER, buffers.position);
+            gl.bufferSubData(gl.ARRAY_BUFFER, 0, positions);
+          }
+        }
+
+        if (autoOrbit && playing && !dragging) {
+          targetTheta += realDt * 0.018;
+        }
+
+        const smoothing = 1 - Math.exp(-realDt * 12);
+        theta += (targetTheta - theta) * smoothing;
+        phi += (targetPhi - phi) * smoothing;
+        cameraRadius += (targetRadius - cameraRadius) * smoothing;
+
+        const aspect = canvas.width / canvas.height;
+        const fit = Math.max(1, 1.1 / aspect);
+        const distance = cameraRadius * fit;
+        const horizontal = Math.sin(phi) * distance;
+        const eye = [
+          Math.sin(theta) * horizontal,
+          Math.cos(phi) * distance,
+          Math.cos(theta) * horizontal
+        ];
+
+        const fov = 43 * Math.PI / 180;
+        const projection = perspective(fov, aspect, 0.1, 500);
+        const view = lookAt(eye, [0, 0, 0], [0, 1, 0]);
+
+        gl.disable(gl.DEPTH_TEST);
+        gl.disable(gl.BLEND);
+
+        gl.useProgram(backgroundProgram);
+        gl.uniform2f(backgroundResolutionLocation, canvas.width, canvas.height);
+        gl.bindBuffer(gl.ARRAY_BUFFER, buffers.background);
+        gl.enableVertexAttribArray(backgroundPositionLocation);
+        gl.vertexAttribPointer(backgroundPositionLocation, 2, gl.FLOAT, false, 0, 0);
+        gl.drawArrays(gl.TRIANGLES, 0, 3);
+
+        gl.useProgram(particleProgram);
+        gl.uniformMatrix4fv(particleUniforms.projection, false, projection);
+        gl.uniformMatrix4fv(particleUniforms.view, false, view);
+        gl.uniform1f(
+          particleUniforms.pointScale,
+          canvas.height / (2 * Math.tan(fov / 2))
+        );
+
+        gl.bindBuffer(gl.ARRAY_BUFFER, buffers.position);
+        gl.enableVertexAttribArray(particleLocations.position);
+        gl.vertexAttribPointer(particleLocations.position, 3, gl.FLOAT, false, 0, 0);
+
+        gl.bindBuffer(gl.ARRAY_BUFFER, buffers.color);
+        gl.enableVertexAttribArray(particleLocations.color);
+        gl.vertexAttribPointer(particleLocations.color, 4, gl.FLOAT, false, 0, 0);
+
+        gl.bindBuffer(gl.ARRAY_BUFFER, buffers.info);
+        gl.enableVertexAttribArray(particleLocations.info);
+        gl.vertexAttribPointer(particleLocations.info, 3, gl.FLOAT, false, 0, 0);
+
+        gl.enable(gl.BLEND);
+        gl.blendFunc(gl.SRC_ALPHA, gl.ONE);
+        gl.drawArrays(gl.POINTS, 0, TOTAL_COUNT);
+        gl.disable(gl.BLEND);
+
+        const timeString = "T + " + simulationTime.toFixed(1);
+        if (timeReadout.textContent !== timeString) {
+          timeReadout.textContent = timeString;
+        }
+
+        requestAnimationFrame(frame);
+      }
+
+      requestAnimationFrame(frame);
+    })();
+  </script>
+</body>
+</html>

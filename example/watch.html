@@ -1,0 +1,1217 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Openwork Calibre — Mechanical Watch</title>
+<style>
+  :root {
+    color-scheme: dark;
+    --gold: #d8b56d;
+    --muted: #82909b;
+    --line: rgba(255,255,255,.12);
+  }
+
+  * { box-sizing: border-box; }
+
+  html, body {
+    width: 100%;
+    height: 100%;
+    margin: 0;
+    overflow: hidden;
+    background:
+      radial-gradient(circle at 50% 42%, #1a2630 0%, #0d141b 42%, #070b10 100%);
+    color: #edf1f3;
+    font-family: "Helvetica Neue", Helvetica, Arial, sans-serif;
+  }
+
+  body::before {
+    content: "";
+    position: fixed;
+    inset: 0;
+    pointer-events: none;
+    opacity: .22;
+    background-image:
+      linear-gradient(rgba(255,255,255,.018) 1px, transparent 1px),
+      linear-gradient(90deg, rgba(255,255,255,.018) 1px, transparent 1px);
+    background-size: 44px 44px;
+    mask-image: radial-gradient(circle at center, black, transparent 78%);
+  }
+
+  canvas {
+    position: fixed;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    display: block;
+  }
+
+  .topbar {
+    position: fixed;
+    z-index: 2;
+    top: 0;
+    left: 0;
+    right: 0;
+    display: flex;
+    justify-content: space-between;
+    align-items: flex-start;
+    padding: 25px 30px;
+    pointer-events: none;
+  }
+
+  .eyebrow {
+    margin-bottom: 7px;
+    color: var(--gold);
+    font-size: 9px;
+    font-weight: 600;
+    letter-spacing: .28em;
+    text-transform: uppercase;
+  }
+
+  h1 {
+    margin: 0;
+    font-size: clamp(19px, 2.1vw, 29px);
+    font-weight: 300;
+    letter-spacing: .035em;
+  }
+
+  .subtitle {
+    margin-top: 7px;
+    color: var(--muted);
+    font-size: 9px;
+    letter-spacing: .18em;
+    text-transform: uppercase;
+  }
+
+  .readout {
+    text-align: right;
+    font-variant-numeric: tabular-nums;
+  }
+
+  #time {
+    display: block;
+    font-family: "SFMono-Regular", Consolas, "Liberation Mono", monospace;
+    font-size: clamp(20px, 2.3vw, 30px);
+    font-weight: 300;
+    letter-spacing: .06em;
+  }
+
+  #date {
+    display: block;
+    margin-top: 6px;
+    color: var(--muted);
+    font-size: 9px;
+    letter-spacing: .17em;
+    text-transform: uppercase;
+  }
+
+  .running {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    margin-top: 9px;
+    color: #a8b7bd;
+    font-size: 8px;
+    letter-spacing: .18em;
+    text-transform: uppercase;
+  }
+
+  .running::before {
+    content: "";
+    width: 5px;
+    height: 5px;
+    border-radius: 50%;
+    background: #79d6ae;
+    box-shadow: 0 0 9px #79d6ae;
+    animation: pulse 2s ease-in-out infinite;
+  }
+
+  @keyframes pulse {
+    50% { opacity: .35; }
+  }
+
+  .specs {
+    position: fixed;
+    z-index: 2;
+    left: 30px;
+    bottom: 30px;
+    width: 225px;
+    padding-left: 14px;
+    border-left: 1px solid rgba(216,181,109,.45);
+    pointer-events: none;
+  }
+
+  .specs-title {
+    margin-bottom: 9px;
+    color: var(--gold);
+    font-size: 8px;
+    letter-spacing: .24em;
+    text-transform: uppercase;
+  }
+
+  .ratio {
+    margin-bottom: 12px;
+    font-family: "SFMono-Regular", Consolas, monospace;
+    font-size: 14px;
+    letter-spacing: .04em;
+  }
+
+  .spec-row {
+    display: flex;
+    justify-content: space-between;
+    margin-top: 6px;
+    color: #75848e;
+    font-size: 8px;
+    letter-spacing: .13em;
+    text-transform: uppercase;
+  }
+
+  .spec-row b {
+    color: #c6d0d5;
+    font-weight: 400;
+  }
+
+  .control {
+    position: fixed;
+    z-index: 3;
+    left: 50%;
+    bottom: 24px;
+    width: min(410px, calc(100vw - 40px));
+    padding: 15px 18px 13px;
+    transform: translateX(-50%);
+    border: 1px solid var(--line);
+    border-radius: 13px;
+    background: rgba(12,18,24,.76);
+    box-shadow: 0 12px 35px rgba(0,0,0,.28);
+    backdrop-filter: blur(14px);
+  }
+
+  .control-head, .range-labels {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+  }
+
+  .control-head {
+    margin-bottom: 12px;
+    font-size: 9px;
+    letter-spacing: .18em;
+    text-transform: uppercase;
+  }
+
+  .control-head label { color: #d9dfe2; }
+
+  #explodeValue {
+    color: var(--gold);
+    font-family: "SFMono-Regular", Consolas, monospace;
+    letter-spacing: .06em;
+  }
+
+  input[type="range"] {
+    --fill: 16%;
+    width: 100%;
+    height: 2px;
+    margin: 0;
+    display: block;
+    appearance: none;
+    -webkit-appearance: none;
+    outline: none;
+    cursor: pointer;
+    border-radius: 4px;
+    background: linear-gradient(
+      90deg,
+      var(--gold) 0 var(--fill),
+      rgba(255,255,255,.16) var(--fill) 100%
+    );
+  }
+
+  input[type="range"]::-webkit-slider-thumb {
+    width: 16px;
+    height: 16px;
+    appearance: none;
+    -webkit-appearance: none;
+    border: 2px solid #e2c586;
+    border-radius: 50%;
+    background: #172129;
+    box-shadow: 0 0 0 4px rgba(216,181,109,.1);
+  }
+
+  input[type="range"]::-moz-range-thumb {
+    width: 13px;
+    height: 13px;
+    border: 2px solid #e2c586;
+    border-radius: 50%;
+    background: #172129;
+    box-shadow: 0 0 0 4px rgba(216,181,109,.1);
+  }
+
+  .range-labels {
+    margin-top: 11px;
+    color: #64747e;
+    font-size: 7px;
+    letter-spacing: .15em;
+    text-transform: uppercase;
+  }
+
+  noscript {
+    position: fixed;
+    z-index: 5;
+    inset: 50% auto auto 50%;
+    transform: translate(-50%,-50%);
+  }
+
+  @media (max-width: 1100px) {
+    .specs { display: none; }
+  }
+
+  @media (max-width: 600px) {
+    .topbar { padding: 20px; }
+    .subtitle { display: none; }
+    .control { bottom: 17px; }
+    #date { font-size: 8px; }
+  }
+</style>
+</head>
+<body>
+<canvas id="watch" role="img" aria-label="An animated transparent mechanical watch with meshing gears, a mainspring, ticking escapement, oscillating balance wheel, and real-time hands."></canvas>
+
+<header class="topbar">
+  <div>
+    <div class="eyebrow">Horological study · No. 08</div>
+    <h1>Openwork Calibre</h1>
+    <div class="subtitle">Real-time mechanical simulation</div>
+  </div>
+  <div class="readout">
+    <time id="time">00:00:00</time>
+    <span id="date">Local time</span>
+    <span class="running">Movement running</span>
+  </div>
+</header>
+
+<aside class="specs" aria-label="Gear train specifications">
+  <div class="specs-title">Going train · 600:1</div>
+  <div class="ratio">80:10 &nbsp;/&nbsp; 60:8 &nbsp;/&nbsp; 60:6</div>
+  <div class="spec-row"><span>Mainspring barrel</span><b>72:12</b></div>
+  <div class="spec-row"><span>Escape wheel</span><b>24 teeth</b></div>
+  <div class="spec-row"><span>Balance</span><b>4 Hz · 28,800</b></div>
+  <div class="spec-row"><span>Centre wheel</span><b>1 rev / hour</b></div>
+  <div class="spec-row"><span>Fourth wheel</span><b>1 rev / minute</b></div>
+</aside>
+
+<div class="control">
+  <div class="control-head">
+    <label for="explode">Exploded view</label>
+    <output id="explodeValue" for="explode">16%</output>
+  </div>
+  <input id="explode" type="range" min="0" max="100" value="16" aria-label="Separate the watch layers in 3D">
+  <div class="range-labels">
+    <span>Assembled</span>
+    <span>Pull layers apart</span>
+    <span>3D section</span>
+  </div>
+</div>
+
+<noscript>This watch requires JavaScript and Canvas.</noscript>
+
+<script>
+(() => {
+  "use strict";
+
+  const canvas = document.getElementById("watch");
+  const ctx = canvas.getContext("2d");
+  const slider = document.getElementById("explode");
+  const explodeValue = document.getElementById("explodeValue");
+  const timeElement = document.getElementById("time");
+  const dateElement = document.getElementById("date");
+
+  const TAU = Math.PI * 2;
+  const DEG = Math.PI / 180;
+
+  let W = 0, H = 0, DPR = 1;
+  let baseScale = 1, scale = 1;
+  let cx = 0, cy = 0;
+  let sinE = 1, cosE = 0;
+  let explosion = 0.16;
+  let targetExplosion = 0.16;
+  let lastSecond = -1;
+
+  // Tooth counts and pitch radii use the same module within each mesh.
+  const barrel = { x: -46.2, y: 0 };
+  const centre = { x: 0, y: 0 };
+  const third = { x: 49.5, y: 0 };
+  const fourth = { x: 86.9, y: 0 };
+  const escape = { x: 123.2, y: 0 };
+  const pallet = { x: 127, y: 42 };
+  const balance = { x: 101, y: 104 };
+
+  function resize() {
+    W = window.innerWidth;
+    H = window.innerHeight;
+    DPR = Math.min(window.devicePixelRatio || 1, 2);
+
+    canvas.width = Math.round(W * DPR);
+    canvas.height = Math.round(H * DPR);
+    canvas.style.width = W + "px";
+    canvas.style.height = H + "px";
+    ctx.setTransform(DPR, 0, 0, DPR, 0, 0);
+
+    baseScale = Math.max(.45, Math.min(2.1, Math.min(W / 470, H / 560)));
+    cx = W * .5;
+    cy = H * .52;
+  }
+
+  function project(x, y, z) {
+    const depth = y * cosE + z * sinE;
+    const perspective = 900 / (900 - depth);
+    return {
+      x: cx + x * scale * perspective,
+      y: cy + (y * sinE - z * cosE) * scale * perspective,
+      p: perspective
+    };
+  }
+
+  function addCirclePath(x, y, r, z, segments = 96, phase = 0) {
+    for (let i = 0; i <= segments; i++) {
+      const a = phase + i * TAU / segments;
+      const p = project(x + Math.cos(a) * r, y + Math.sin(a) * r, z);
+      if (i === 0) ctx.moveTo(p.x, p.y);
+      else ctx.lineTo(p.x, p.y);
+    }
+    ctx.closePath();
+  }
+
+  function fillCircle(x, y, r, z, fill, stroke = null, lw = .8, segments = 80) {
+    ctx.beginPath();
+    addCirclePath(x, y, r, z, segments);
+    if (fill) {
+      ctx.fillStyle = fill;
+      ctx.fill();
+    }
+    if (stroke) {
+      const p = project(x, y, z);
+      ctx.strokeStyle = stroke;
+      ctx.lineWidth = Math.max(.35, lw * scale * p.p);
+      ctx.stroke();
+    }
+  }
+
+  function strokeCircle(x, y, r, z, color, lw = 1, segments = 96) {
+    ctx.beginPath();
+    addCirclePath(x, y, r, z, segments);
+    const p = project(x, y, z);
+    ctx.strokeStyle = color;
+    ctx.lineWidth = Math.max(.3, lw * scale * p.p);
+    ctx.stroke();
+  }
+
+  function line(x1, y1, x2, y2, z, color, width = 1) {
+    const a = project(x1, y1, z);
+    const b = project(x2, y2, z);
+    ctx.beginPath();
+    ctx.moveTo(a.x, a.y);
+    ctx.lineTo(b.x, b.y);
+    ctx.strokeStyle = color;
+    ctx.lineWidth = Math.max(.3, width * scale * (a.p + b.p) * .5);
+    ctx.stroke();
+  }
+
+  function axle(x, y, z1, z2, radius = 1.8) {
+    const a = project(x, y, z1);
+    const b = project(x, y, z2);
+    ctx.beginPath();
+    ctx.moveTo(a.x, a.y);
+    ctx.lineTo(b.x, b.y);
+    ctx.strokeStyle = "#77878e";
+    ctx.lineWidth = Math.max(.6, radius * scale * b.p);
+    ctx.stroke();
+    fillCircle(x, y, radius + .6, z2, "#a9b6bb", "#34444d", .45, 32);
+  }
+
+  function pathWorld(points, z) {
+    ctx.beginPath();
+    points.forEach((point, i) => {
+      const p = project(point.x, point.y, z);
+      if (i === 0) ctx.moveTo(p.x, p.y);
+      else ctx.lineTo(p.x, p.y);
+    });
+    ctx.closePath();
+  }
+
+  function ringPath(x, y, outer, inner, z) {
+    ctx.beginPath();
+    addCirclePath(x, y, outer, z, 128);
+    addCirclePath(x, y, inner, z, 128);
+    ctx.fill("evenodd");
+  }
+
+  function metalGradient(x, y, r, z, kind = "gold") {
+    const p = project(x, y, z);
+    const rr = Math.max(2, r * scale * p.p);
+    const gradient = ctx.createLinearGradient(
+      p.x - rr, p.y - rr,
+      p.x + rr, p.y + rr
+    );
+
+    if (kind === "steel") {
+      gradient.addColorStop(0, "#edf6f8");
+      gradient.addColorStop(.25, "#91a7b2");
+      gradient.addColorStop(.52, "#40545f");
+      gradient.addColorStop(.76, "#aec1c8");
+      gradient.addColorStop(1, "#536670");
+    } else {
+      gradient.addColorStop(0, "#ffebb0");
+      gradient.addColorStop(.25, "#d8ad58");
+      gradient.addColorStop(.52, "#8c5b24");
+      gradient.addColorStop(.76, "#e5c374");
+      gradient.addColorStop(1, "#a47130");
+    }
+    return gradient;
+  }
+
+  function toothPath(gear, z) {
+    const pitch = TAU / gear.n;
+    ctx.beginPath();
+
+    for (let i = 0; i < gear.n; i++) {
+      const a = gear.rot + i * pitch;
+      let profile;
+
+      if (gear.pointed) {
+        profile = [
+          [gear.root, a - pitch * .5],
+          [gear.outer, a],
+          [gear.root, a + pitch * .5]
+        ];
+      } else {
+        profile = [
+          [gear.root, a - pitch * .5],
+          [gear.outer, a - pitch * .28],
+          [gear.outer, a + pitch * .28],
+          [gear.root, a + pitch * .5]
+        ];
+      }
+
+      profile.forEach(([r, angle], j) => {
+        const p = project(
+          gear.x + Math.cos(angle) * r,
+          gear.y + Math.sin(angle) * r,
+          z
+        );
+        if (i === 0 && j === 0) ctx.moveTo(p.x, p.y);
+        else ctx.lineTo(p.x, p.y);
+      });
+    }
+    ctx.closePath();
+  }
+
+  function gearRing(gear, z, fill, stroke, lw = .65) {
+    toothPath(gear, z);
+    addCirclePath(gear.x, gear.y, gear.inner, z, 80);
+    ctx.fillStyle = fill;
+    ctx.fill("evenodd");
+
+    toothPath(gear, z);
+    ctx.strokeStyle = stroke;
+    const p = project(gear.x, gear.y, z);
+    ctx.lineWidth = Math.max(.35, lw * scale * p.p);
+    ctx.stroke();
+  }
+
+  function drawGear(options) {
+    const gear = {
+      inner: Math.max(1.5, options.root - 7),
+      hub: 5,
+      spokes: 5,
+      kind: "gold",
+      pointed: false,
+      jewel: true,
+      ...options
+    };
+
+    const topZ = gear.z + 2;
+    const bottomFill = gear.kind === "steel" ? "#263841" : "#5d3d1c";
+    const edge = gear.kind === "steel" ? "#a5b7bd" : "#c49a50";
+    const spokeColor = gear.kind === "steel" ? "#94aab4" : "#c69b51";
+
+    gearRing(gear, gear.z - 2, bottomFill, "#2b2b29", .8);
+    gearRing(
+      gear,
+      topZ,
+      metalGradient(gear.x, gear.y, gear.outer, topZ, gear.kind),
+      edge,
+      .65
+    );
+
+    for (let i = 0; i < gear.spokes; i++) {
+      const a = gear.rot + i * TAU / gear.spokes;
+      const r1 = Math.max(1, gear.hub * .65);
+      const r2 = gear.inner + 1;
+      line(
+        gear.x + Math.cos(a) * r1,
+        gear.y + Math.sin(a) * r1,
+        gear.x + Math.cos(a) * r2,
+        gear.y + Math.sin(a) * r2,
+        topZ + .5,
+        spokeColor,
+        gear.outer > 25 ? 2.5 : 1.25
+      );
+    }
+
+    fillCircle(
+      gear.x, gear.y, gear.hub + 1.5, topZ + .8,
+      bottomFill, edge, .6, 48
+    );
+    fillCircle(
+      gear.x, gear.y, gear.hub, topZ + 1.8,
+      metalGradient(gear.x, gear.y, gear.hub, topZ + 2, gear.kind),
+      edge, .5, 48
+    );
+
+    if (gear.jewel !== false && gear.hub > 3) {
+      fillCircle(gear.x, gear.y, gear.hub * .43, topZ + 2.5, "#a93650", "#e27b8c", .45, 36);
+      fillCircle(
+        gear.x - gear.hub * .12,
+        gear.y - gear.hub * .12,
+        gear.hub * .12,
+        topZ + 2.8,
+        "rgba(255,220,225,.8)",
+        null,
+        0,
+        20
+      );
+    }
+  }
+
+  function strokeSpiral(x, y, r0, r1, turns, rotation, z, color, width, breathe = 1) {
+    const steps = Math.max(120, Math.floor(turns * 48));
+    ctx.beginPath();
+
+    for (let i = 0; i <= steps; i++) {
+      const t = i / steps;
+      const a = rotation + t * turns * TAU;
+      const r = (r0 + (r1 - r0) * t) * breathe;
+      const p = project(x + Math.cos(a) * r, y + Math.sin(a) * r, z);
+      if (i === 0) ctx.moveTo(p.x, p.y);
+      else ctx.lineTo(p.x, p.y);
+    }
+
+    const p = project(x, y, z);
+    ctx.strokeStyle = color;
+    ctx.lineWidth = Math.max(.35, width * scale * p.p);
+    ctx.stroke();
+  }
+
+  function label(text, x, y, z, size, color, spacing = 0) {
+    const p = project(x, y, z);
+    ctx.save();
+    ctx.fillStyle = color;
+    ctx.textAlign = "center";
+    ctx.textBaseline = "middle";
+    ctx.font = `${Math.max(5, size * scale * p.p)}px "Helvetica Neue", Arial, sans-serif`;
+    if ("letterSpacing" in ctx) ctx.letterSpacing = spacing + "px";
+    ctx.fillText(text, p.x, p.y);
+    ctx.restore();
+  }
+
+  function drawShadow() {
+    ctx.save();
+    ctx.translate(cx, cy + 24 * scale);
+    ctx.scale(1, .27);
+    const radius = 235 * scale;
+    const gradient = ctx.createRadialGradient(0, 0, 10, 0, 0, radius);
+    gradient.addColorStop(0, "rgba(0,0,0,.52)");
+    gradient.addColorStop(.55, "rgba(0,0,0,.25)");
+    gradient.addColorStop(1, "rgba(0,0,0,0)");
+    ctx.fillStyle = gradient;
+    ctx.beginPath();
+    ctx.arc(0, 0, radius, 0, TAU);
+    ctx.fill();
+    ctx.restore();
+  }
+
+  function drawBase(g) {
+    fillCircle(0, 0, 202, -8, "#060a0e", "#27343c", 3, 128);
+    fillCircle(0, 0, 198, -2, "#202c34", "#84929a", 2.2, 128);
+
+    const p = project(0, 0, 0);
+    const r = 195 * scale * p.p;
+    const plateGradient = ctx.createRadialGradient(
+      p.x - r * .3, p.y - r * .35, r * .05,
+      p.x, p.y, r
+    );
+    plateGradient.addColorStop(0, "#263640");
+    plateGradient.addColorStop(.58, "#152129");
+    plateGradient.addColorStop(1, "#0b1218");
+
+    fillCircle(0, 0, 192, 0, plateGradient, "#56666f", 1.1, 128);
+    strokeCircle(0, 0, 185, 1, "rgba(181,201,210,.22)", .7, 128);
+
+    // Engine-turned perlage on the main plate.
+    for (let y = -150; y <= 150; y += 24) {
+      for (let x = -150; x <= 150; x += 24) {
+        const ox = ((Math.round((y + 150) / 24) % 2) ? 12 : 0);
+        if (Math.hypot(x + ox, y) < 159) {
+          strokeCircle(
+            x + ox, y, 8.3, 1.1,
+            "rgba(143,172,184,.075)",
+            .45,
+            32
+          );
+        }
+      }
+    }
+
+    // Case screws.
+    for (let i = 0; i < 12; i++) {
+      const a = i * TAU / 12 + Math.PI / 12;
+      const x = Math.cos(a) * 181;
+      const y = Math.sin(a) * 181;
+      fillCircle(x, y, 2.7, 2, "#a9b5b9", "#35444b", .45, 32);
+      line(
+        x - Math.cos(a) * 1.4, y - Math.sin(a) * 1.4,
+        x + Math.cos(a) * 1.4, y + Math.sin(a) * 1.4,
+        2.4, "#344148", .5
+      );
+    }
+
+    label("CALIBRE 08  ·  SEVENTY-TWO HOUR RESERVE", 0, 151, 2, 4.4, "#63747d");
+
+    // Mainspring barrel: 72 teeth driving the 12-leaf centre pinion.
+    drawGear({
+      ...barrel,
+      z: 8,
+      n: 72,
+      root: 37.5,
+      outer: 42,
+      inner: 29,
+      hub: 7,
+      rot: g.barrelA,
+      spokes: 6,
+      kind: "gold"
+    });
+
+    fillCircle(barrel.x, barrel.y, 28.2, 11.5, "rgba(6,12,16,.72)", "#6b5735", .65, 96);
+
+    strokeSpiral(
+      barrel.x, barrel.y,
+      6, 26.5, 7.25,
+      g.barrelA + .4,
+      13,
+      "#b4c5ca",
+      1.25
+    );
+    strokeSpiral(
+      barrel.x, barrel.y,
+      6.5, 25.8, 7.25,
+      g.barrelA + .4,
+      13.3,
+      "rgba(238,248,250,.35)",
+      .35
+    );
+
+    drawGear({
+      ...barrel,
+      z: 15,
+      n: 20,
+      root: 8.5,
+      outer: 11,
+      inner: 5.2,
+      hub: 3.4,
+      rot: -g.barrelA * 3,
+      spokes: 4,
+      kind: "steel",
+      pointed: true,
+      jewel: false
+    });
+
+    // Barrel click and click spring.
+    line(
+      barrel.x + 27, barrel.y - 34,
+      barrel.x + 39, barrel.y - 25,
+      15, "#a9b7bb", 2.1
+    );
+    line(
+      barrel.x + 39, barrel.y - 25,
+      barrel.x + 35, barrel.y - 18,
+      15, "#d0d9dc", 1.2
+    );
+    fillCircle(barrel.x + 27, barrel.y - 34, 2.3, 16, "#b69a5b", "#403722", .4, 32);
+  }
+
+  function drawSupports(g) {
+    const e = explosion;
+    const zTrain = 16 + 32 * e;
+    const zEsc = 30 + 64 * e;
+    const zBal = 44 + 96 * e;
+    const zDial = 60 + 128 * e;
+
+    axle(centre.x, centre.y, 1, zTrain + 4, 2);
+    axle(third.x, third.y, 1, zTrain + 8, 1.5);
+    axle(fourth.x, fourth.y, 1, zTrain + 13, 1.5);
+    axle(escape.x, escape.y, 1, zEsc + 3, 1.3);
+    axle(balance.x, balance.y, 1, zBal + 4, 1.6);
+
+    if (e > .015) {
+      const alpha = Math.min(.48, e * .65);
+      for (let i = 0; i < 4; i++) {
+        const a = Math.PI / 4 + i * Math.PI / 2;
+        const x = Math.cos(a) * 174;
+        const y = Math.sin(a) * 174;
+        const p1 = project(x, y, 0);
+        const p2 = project(x, y, zDial);
+
+        ctx.beginPath();
+        ctx.moveTo(p1.x, p1.y);
+        ctx.lineTo(p2.x, p2.y);
+        ctx.strokeStyle = `rgba(156,180,191,${alpha})`;
+        ctx.lineWidth = Math.max(.5, scale);
+        ctx.stroke();
+
+        fillCircle(x, y, 2.1, zDial, "#a9b7bb", "#43535b", .4, 28);
+      }
+    }
+  }
+
+  function drawTrain(g) {
+    const z = 16 + 32 * explosion;
+
+    // Centre pinion, 12 leaves, beneath the 80-tooth centre wheel.
+    drawGear({
+      ...centre,
+      z: z - 5,
+      n: 12,
+      root: 5.4,
+      outer: 7.7,
+      inner: 2.5,
+      hub: 2.3,
+      rot: g.centreA + Math.PI - Math.PI / 12,
+      spokes: 4,
+      kind: "steel",
+      jewel: false
+    });
+
+    drawGear({
+      ...centre,
+      z,
+      n: 80,
+      root: 42,
+      outer: 47,
+      inner: 32,
+      hub: 8,
+      rot: g.centreA,
+      spokes: 6,
+      kind: "gold"
+    });
+
+    // Third wheel and its 10-leaf pinion: 80:10 = 8:1.
+    drawGear({
+      ...third,
+      z,
+      n: 10,
+      root: 4.5,
+      outer: 6.5,
+      inner: 1.8,
+      hub: 1.9,
+      rot: g.thirdA + Math.PI - Math.PI / 10,
+      spokes: 4,
+      kind: "steel",
+      jewel: false
+    });
+
+    drawGear({
+      ...third,
+      z: z + 5,
+      n: 60,
+      root: 31,
+      outer: 35,
+      inner: 23,
+      hub: 5.5,
+      rot: g.thirdA,
+      spokes: 5,
+      kind: "gold"
+    });
+
+    // Fourth wheel and 8-leaf pinion: 60:8 = 7.5:1.
+    drawGear({
+      ...fourth,
+      z: z + 5,
+      n: 8,
+      root: 3.5,
+      outer: 5.4,
+      inner: 1.4,
+      hub: 1.7,
+      rot: g.fourthA + Math.PI - Math.PI / 8,
+      spokes: 4,
+      kind: "steel",
+      jewel: false
+    });
+
+    drawGear({
+      ...fourth,
+      z: z + 10,
+      n: 60,
+      root: 31,
+      outer: 35,
+      inner: 23,
+      hub: 5.2,
+      rot: g.fourthA,
+      spokes: 5,
+      kind: "gold"
+    });
+
+    // The fourth wheel therefore makes exactly one revolution per minute.
+    strokeCircle(fourth.x, fourth.y, 38.5, z + 11, "rgba(222,193,128,.2)", .45, 80);
+  }
+
+  function rotateAround(point, origin, angle) {
+    const dx = point.x - origin.x;
+    const dy = point.y - origin.y;
+    return {
+      x: origin.x + dx * Math.cos(angle) - dy * Math.sin(angle),
+      y: origin.y + dx * Math.sin(angle) + dy * Math.cos(angle)
+    };
+  }
+
+  function drawEscapement(g) {
+    const z = 30 + 64 * explosion;
+
+    drawGear({
+      ...escape,
+      z: z - 4,
+      n: 6,
+      root: 2.5,
+      outer: 4.2,
+      inner: 1.2,
+      hub: 1.5,
+      rot: g.escapeA + Math.PI - Math.PI / 6,
+      spokes: 3,
+      kind: "steel",
+      jewel: false
+    });
+
+    drawGear({
+      ...escape,
+      z,
+      n: 24,
+      root: 15,
+      outer: 20,
+      inner: 9,
+      hub: 4,
+      rot: g.escapeA,
+      spokes: 6,
+      kind: "steel",
+      pointed: true
+    });
+
+    const leftBase = { x: escape.x - 8.5, y: escape.y + 17 };
+    const rightBase = { x: escape.x + 8.5, y: escape.y + 17 };
+    const left = rotateAround(leftBase, pallet, g.palletA);
+    const right = rotateAround(rightBase, pallet, g.palletA);
+
+    line(pallet.x, pallet.y, left.x, left.y, z + 4, "#d2aa5c", 2.1);
+    line(pallet.x, pallet.y, right.x, right.y, z + 4, "#d2aa5c", 2.1);
+
+    fillCircle(left.x, left.y, 2.3, z + 5, "#b43e5a", "#ef9aad", .4, 28);
+    fillCircle(right.x, right.y, 2.3, z + 5, "#b43e5a", "#ef9aad", .4, 28);
+
+    const dx = balance.x - pallet.x;
+    const dy = balance.y - pallet.y;
+    const length = Math.hypot(dx, dy);
+    const ux = dx / length, uy = dy / length;
+    const vx = -uy, vy = ux;
+    const forkStart = {
+      x: pallet.x + ux * 4,
+      y: pallet.y + uy * 4
+    };
+    const forkEnd = {
+      x: pallet.x + ux * 25,
+      y: pallet.y + uy * 25
+    };
+
+    line(
+      forkStart.x, forkStart.y,
+      forkEnd.x + vx * 3, forkEnd.y + vy * 3,
+      z + 4, "#b99a5d", 1.5
+    );
+    line(
+      forkStart.x, forkStart.y,
+      forkEnd.x - vx * 3, forkEnd.y - vy * 3,
+      z + 4, "#b99a5d", 1.5
+    );
+
+    fillCircle(pallet.x, pallet.y, 4.3, z + 4, "#8c672f", "#e0bd72", .55, 40);
+    fillCircle(pallet.x, pallet.y, 1.7, z + 5, "#a93650", "#e78ca0", .35, 28);
+  }
+
+  function drawBalance(g) {
+    const z = 44 + 96 * explosion;
+    const breathe = 1 + Math.cos(g.balancePhase) * .045;
+
+    fillCircle(
+      balance.x, balance.y, 26,
+      z - 2,
+      "rgba(12,23,29,.36)",
+      "rgba(153,181,192,.18)",
+      .5,
+      96
+    );
+
+    strokeSpiral(
+      balance.x, balance.y,
+      3, 23, 5.5,
+      g.balanceA * .15,
+      z - 1,
+      "#a9c0cc",
+      .72,
+      breathe
+    );
+
+    strokeCircle(balance.x, balance.y, 36, z + 1, "#8e612a", 4.4, 128);
+    strokeCircle(balance.x, balance.y, 36, z + 2, "#e2bd6c", 2.3, 128);
+    strokeCircle(balance.x, balance.y, 32.8, z + 2, "#b28a47", .8, 128);
+
+    for (let i = 0; i < 3; i++) {
+      const a = g.balanceA + i * TAU / 3;
+      line(
+        balance.x + Math.cos(a) * 4,
+        balance.y + Math.sin(a) * 4,
+        balance.x + Math.cos(a) * 32.5,
+        balance.y + Math.sin(a) * 32.5,
+        z + 3,
+        "#d5ae60",
+        2.2
+      );
+    }
+
+    // Timing screws make the 4 Hz oscillation easy to see.
+    for (let i = 0; i < 12; i++) {
+      const a = g.balanceA + i * TAU / 12;
+      fillCircle(
+        balance.x + Math.cos(a) * 35,
+        balance.y + Math.sin(a) * 35,
+        1.35,
+        z + 4,
+        "#f0d391",
+        "#705126",
+        .3,
+        20
+      );
+    }
+
+    const impulseA = g.balanceA + Math.PI / 2;
+    fillCircle(
+      balance.x + Math.cos(impulseA) * 27,
+      balance.y + Math.sin(impulseA) * 27,
+      1.8,
+      z + 4,
+      "#b43e5a",
+      "#ef9aad",
+      .35,
+      24
+    );
+
+    fillCircle(balance.x, balance.y, 6.2, z + 4, "#9c7135", "#e2bd70", .6, 48);
+    fillCircle(balance.x, balance.y, 3.2, z + 5, "#a93650", "#e58ba0", .45, 36);
+    fillCircle(balance.x - .8, balance.y - .8, .7, z + 5.4, "#ffd9de", null, 0, 16);
+  }
+
+  function drawHand(angle, length, width, tail, z, color) {
+    const ux = Math.sin(angle);
+    const uy = -Math.cos(angle);
+    const vx = Math.cos(angle);
+    const vy = Math.sin(angle);
+
+    const points = [
+      { x: -vx * width * .5 - ux * tail, y: -vy * width * .5 - uy * tail },
+      { x: -vx * width * .32 + ux * length * .8, y: -vy * width * .32 + uy * length * .8 },
+      { x: ux * length, y: uy * length },
+      { x: vx * width * .32 + ux * length * .8, y: vy * width * .32 + uy * length * .8 },
+      { x: vx * width * .5 - ux * tail, y: vy * width * .5 - uy * tail }
+    ];
+
+    ctx.save();
+    ctx.shadowColor = "rgba(0,0,0,.55)";
+    ctx.shadowBlur = 6;
+    ctx.shadowOffsetY = 3;
+    pathWorld(points, z);
+    ctx.fillStyle = color;
+    ctx.fill();
+    ctx.restore();
+
+    line(0, 0, ux * length * .86, uy * length * .86, z + .3, "rgba(255,241,199,.48)", .55);
+  }
+
+  function drawDial(g) {
+    const z = 60 + 128 * explosion;
+
+    ctx.fillStyle = "rgba(5,10,14,.9)";
+    ringPath(0, 0, 190, 158, z - 2);
+
+    const p = project(0, 0, z);
+    const r = 190 * scale * p.p;
+    const gradient = ctx.createLinearGradient(p.x - r, p.y - r, p.x + r, p.y + r);
+    gradient.addColorStop(0, "#34434b");
+    gradient.addColorStop(.3, "#101920");
+    gradient.addColorStop(.7, "#25343b");
+    gradient.addColorStop(1, "#0a1116");
+
+    ctx.fillStyle = gradient;
+    ringPath(0, 0, 190, 158, z);
+
+    strokeCircle(0, 0, 190, z + .3, "#a3b0b4", 1.5, 128);
+    strokeCircle(0, 0, 187, z + .4, "rgba(223,233,235,.35)", .5, 128);
+    strokeCircle(0, 0, 158, z + .4, "#7d8d93", .8, 128);
+
+    for (let i = 0; i < 60; i++) {
+      const a = i * TAU / 60;
+      const major = i % 5 === 0;
+      const r1 = major ? 164 : 171;
+      const r2 = 179;
+
+      line(
+        Math.sin(a) * r1, -Math.cos(a) * r1,
+        Math.sin(a) * r2, -Math.cos(a) * r2,
+        z + 1,
+        major ? "#ead9ae" : "#89979d",
+        major ? 1.8 : .65
+      );
+    }
+
+    label("12", 0, -145, z + 1, 9, "#e5e8e7");
+    label("3", 145, 0, z + 1, 9, "#e5e8e7");
+    label("6", 0, 145, z + 1, 9, "#e5e8e7");
+    label("9", -145, 0, z + 1, 9, "#e5e8e7");
+
+    label("CALIBRE 08", 0, -112, z + 1, 7.2, "#d7bc7f");
+    label("OPENWORK  ·  4 Hz", 0, -99, z + 1, 3.8, "#89979c");
+    label("28,800", 0, 109, z + 1, 4.5, "#a99a75");
+
+    drawHand(g.hourA, 101, 8, 14, z + 3, "#d9c38d");
+    drawHand(g.minuteA, 143, 5.2, 18, z + 4, "#e4d5aa");
+
+    const ux = Math.sin(g.secondA);
+    const uy = -Math.cos(g.secondA);
+
+    ctx.save();
+    ctx.shadowColor = "rgba(0,0,0,.5)";
+    ctx.shadowBlur = 4;
+    line(
+      -ux * 28, -uy * 28,
+      ux * 154, uy * 154,
+      z + 5,
+      "#79b7d1",
+      1.05
+    );
+    ctx.restore();
+
+    fillCircle(
+      -ux * 21, -uy * 21,
+      5, z + 5,
+      "rgba(18,34,43,.85)",
+      "#79b7d1",
+      .8,
+      40
+    );
+
+    fillCircle(0, 0, 6.2, z + 6, "#b18c4b", "#ead39a", .65, 48);
+    fillCircle(0, 0, 2.8, z + 7, "#77b4cc", "#d1f1fa", .45, 36);
+  }
+
+  function getGeometry(now) {
+    const seconds = now.getSeconds() + now.getMilliseconds() / 1000;
+    const minutes = now.getMinutes() + seconds / 60;
+    const hours = (now.getHours() % 12) + minutes / 60;
+
+    const centreA = TAU * minutes / 60;
+    const thirdA = -centreA * 80 / 10;
+    const fourthA = -thirdA * 60 / 8;
+    const barrelA = -centreA * 12 / 72;
+
+    // 600 centre-wheel-to-escape turns per hour and 24 escape teeth
+    // produce exactly four released teeth per second.
+    const escapeStep = TAU / 24;
+    const stepPosition = (centreA * 600) / escapeStep;
+    const stepIndex = Math.floor(stepPosition);
+    const fraction = stepPosition - stepIndex;
+    const q = Math.max(0, Math.min(1, (fraction - .8) / .2));
+    const eased = q * q * (3 - 2 * q);
+    const escapeA = -(stepIndex + eased) * escapeStep;
+    const balancePhase = TAU * stepPosition;
+
+    return {
+      centreA,
+      thirdA,
+      fourthA,
+      barrelA,
+      escapeA,
+      balancePhase,
+      balanceA: Math.sin(balancePhase) * 54 * DEG,
+      palletA: Math.sin(balancePhase + .35) * .14,
+      secondA: TAU * seconds / 60,
+      minuteA: TAU * minutes / 60,
+      hourA: TAU * hours / 12
+    };
+  }
+
+  function updateReadout(now) {
+    if (now.getSeconds() === lastSecond) return;
+    lastSecond = now.getSeconds();
+
+    const pad = n => String(n).padStart(2, "0");
+    timeElement.textContent =
+      `${pad(now.getHours())}:${pad(now.getMinutes())}:${pad(now.getSeconds())}`;
+    timeElement.dateTime = now.toISOString();
+
+    dateElement.textContent = now.toLocaleDateString(undefined, {
+      weekday: "short",
+      day: "2-digit",
+      month: "short"
+    }).toUpperCase() + " · LOCAL";
+  }
+
+  function frame() {
+    const now = new Date();
+    updateReadout(now);
+
+    explosion += (targetExplosion - explosion) * .085;
+    if (Math.abs(targetExplosion - explosion) < .0001) {
+      explosion = targetExplosion;
+    }
+
+    const elevation = (78 - 30 * explosion) * DEG;
+    sinE = Math.sin(elevation);
+    cosE = Math.cos(elevation);
+    scale = baseScale * (1 - .09 * explosion);
+
+    ctx.clearRect(0, 0, W, H);
+
+    const g = getGeometry(now);
+
+    drawShadow();
+    drawBase(g);
+    drawSupports(g);
+    drawTrain(g);
+    drawEscapement(g);
+    drawBalance(g);
+    drawDial(g);
+
+    requestAnimationFrame(frame);
+  }
+
+  function updateSlider() {
+    const value = Number(slider.value);
+    targetExplosion = value / 100;
+    explodeValue.textContent = value + "%";
+    slider.style.setProperty("--fill", value + "%");
+  }
+
+  slider.addEventListener("input", updateSlider);
+  window.addEventListener("resize", resize);
+
+  resize();
+  updateSlider();
+  requestAnimationFrame(frame);
+})();
+</script>
+</body>
+</html>

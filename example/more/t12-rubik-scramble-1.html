@@ -1,0 +1,752 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Chromatic Cube</title>
+  <style>
+    * { box-sizing: border-box; }
+
+    :root {
+      color-scheme: dark;
+      font-family: Inter, ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont,
+        "Segoe UI", sans-serif;
+    }
+
+    body {
+      margin: 0;
+      min-height: 100vh;
+      color: #f5f7ff;
+      background:
+        radial-gradient(circle at 15% 10%, #30306b 0, transparent 35%),
+        radial-gradient(circle at 85% 85%, #123c52 0, transparent 35%),
+        linear-gradient(145deg, #090b16, #111528 55%, #09131d);
+      display: grid;
+      place-items: center;
+      padding: 28px;
+      overflow-x: hidden;
+    }
+
+    button { font: inherit; }
+
+    .app {
+      width: min(1050px, 100%);
+    }
+
+    header {
+      display: flex;
+      align-items: end;
+      justify-content: space-between;
+      gap: 20px;
+      margin-bottom: 20px;
+    }
+
+    .eyebrow {
+      margin: 0 0 7px;
+      color: #9fa9ca;
+      font-size: 11px;
+      font-weight: 800;
+      letter-spacing: 0.2em;
+      text-transform: uppercase;
+    }
+
+    h1 {
+      margin: 0;
+      font-size: clamp(30px, 5vw, 48px);
+      line-height: 1;
+      letter-spacing: -0.045em;
+    }
+
+    h1 span {
+      background: linear-gradient(90deg, #a993ff, #65d9ff, #64efb2);
+      -webkit-background-clip: text;
+      background-clip: text;
+      color: transparent;
+    }
+
+    .header-note {
+      color: #9ca6c3;
+      font-size: 13px;
+      padding-bottom: 5px;
+    }
+
+    .card {
+      overflow: hidden;
+      border: 1px solid rgba(255, 255, 255, 0.11);
+      border-radius: 26px;
+      background: rgba(16, 20, 39, 0.72);
+      box-shadow:
+        0 30px 80px rgba(0, 0, 0, 0.42),
+        inset 0 1px 0 rgba(255, 255, 255, 0.06);
+      backdrop-filter: blur(18px);
+    }
+
+    .card-top {
+      min-height: 65px;
+      padding: 16px 22px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 16px;
+      border-bottom: 1px solid rgba(255, 255, 255, 0.07);
+    }
+
+    .status-wrap {
+      display: flex;
+      align-items: center;
+      gap: 11px;
+    }
+
+    .status-dot {
+      width: 10px;
+      height: 10px;
+      flex: 0 0 auto;
+      border-radius: 50%;
+      background: #55eda4;
+      box-shadow: 0 0 16px rgba(85, 237, 164, 0.7);
+    }
+
+    .status-dot.busy {
+      background: #ffc75a;
+      box-shadow: 0 0 16px rgba(255, 199, 90, 0.75);
+      animation: pulse 0.8s infinite alternate;
+    }
+
+    .status-dot.scrambled {
+      background: #aa8cff;
+      box-shadow: 0 0 16px rgba(170, 140, 255, 0.7);
+    }
+
+    @keyframes pulse {
+      to { transform: scale(0.65); opacity: 0.55; }
+    }
+
+    #status {
+      display: block;
+      font-size: 14px;
+      font-weight: 750;
+    }
+
+    #statusDetail {
+      display: block;
+      margin-top: 3px;
+      color: #8f99b8;
+      font-size: 12px;
+    }
+
+    .move-badge {
+      min-width: 58px;
+      padding: 8px 13px;
+      border: 1px solid rgba(255, 255, 255, 0.1);
+      border-radius: 11px;
+      background: rgba(255, 255, 255, 0.045);
+      color: #cbd3ed;
+      font-size: 13px;
+      font-weight: 750;
+      text-align: center;
+    }
+
+    .stage {
+      position: relative;
+      height: clamp(410px, 61vh, 630px);
+      background:
+        radial-gradient(ellipse at 50% 45%, rgba(112, 107, 196, 0.12), transparent 55%),
+        linear-gradient(rgba(255,255,255,0.018) 1px, transparent 1px),
+        linear-gradient(90deg, rgba(255,255,255,0.018) 1px, transparent 1px);
+      background-size: auto, 34px 34px, 34px 34px;
+    }
+
+    #viewport {
+      position: absolute;
+      inset: 0;
+    }
+
+    #viewport canvas {
+      display: block;
+      width: 100%;
+      height: 100%;
+      cursor: grab;
+    }
+
+    #viewport canvas:active { cursor: grabbing; }
+
+    .hint {
+      position: absolute;
+      left: 50%;
+      bottom: 16px;
+      transform: translateX(-50%);
+      padding: 7px 12px;
+      border-radius: 999px;
+      background: rgba(7, 9, 20, 0.48);
+      color: rgba(213, 220, 244, 0.64);
+      font-size: 11px;
+      white-space: nowrap;
+      pointer-events: none;
+    }
+
+    .control-bar {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 20px;
+      padding: 20px 22px;
+      border-top: 1px solid rgba(255, 255, 255, 0.07);
+    }
+
+    .control-copy strong {
+      display: block;
+      margin-bottom: 4px;
+      font-size: 14px;
+    }
+
+    .control-copy span {
+      color: #8792af;
+      font-size: 12px;
+    }
+
+    .buttons {
+      display: flex;
+      gap: 11px;
+    }
+
+    .action {
+      min-width: 126px;
+      border: 0;
+      border-radius: 13px;
+      padding: 12px 18px;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 8px;
+      color: white;
+      font-weight: 750;
+      font-size: 14px;
+      cursor: pointer;
+      transition: transform 150ms ease, filter 150ms ease, opacity 150ms ease;
+    }
+
+    .action:hover:not(:disabled) {
+      transform: translateY(-2px);
+      filter: brightness(1.1);
+    }
+
+    .action:active:not(:disabled) { transform: translateY(0); }
+
+    .action:focus-visible {
+      outline: 3px solid rgba(133, 199, 255, 0.65);
+      outline-offset: 3px;
+    }
+
+    .action:disabled {
+      opacity: 0.36;
+      cursor: not-allowed;
+    }
+
+    .scramble {
+      background: linear-gradient(135deg, #7957e8, #4d7de8);
+      box-shadow: 0 8px 24px rgba(93, 83, 218, 0.3);
+    }
+
+    .solve {
+      background: linear-gradient(135deg, #079b83, #18ae91);
+      box-shadow: 0 8px 24px rgba(7, 155, 131, 0.25);
+    }
+
+    .action svg {
+      width: 17px;
+      height: 17px;
+    }
+
+    .progress-track {
+      height: 3px;
+      background: rgba(255, 255, 255, 0.04);
+    }
+
+    #progress {
+      width: 0;
+      height: 100%;
+      background: linear-gradient(90deg, #9a7bff, #5cddff, #59ebb0);
+      transition: width 160ms linear;
+    }
+
+    @media (max-width: 680px) {
+      body { padding: 16px; }
+      header { align-items: start; }
+      .header-note { display: none; }
+      .stage { height: 430px; }
+      .control-bar {
+        align-items: stretch;
+        flex-direction: column;
+      }
+      .buttons { width: 100%; }
+      .action { flex: 1; min-width: 0; }
+    }
+  </style>
+</head>
+<body>
+  <main class="app">
+    <header>
+      <div>
+        <p class="eyebrow">Interactive puzzle</p>
+        <h1>Chromatic <span>Cube</span></h1>
+      </div>
+      <div class="header-note">A tiny 3D playground</div>
+    </header>
+
+    <section class="card" id="card">
+      <div class="card-top">
+        <div class="status-wrap">
+          <span class="status-dot" id="statusDot"></span>
+          <div aria-live="polite">
+            <span id="status">Solved</span>
+            <span id="statusDetail">All six faces aligned</span>
+          </div>
+        </div>
+        <div class="move-badge" id="moveBadge">Ready</div>
+      </div>
+
+      <div class="stage">
+        <div id="viewport" aria-label="Interactive 3D Rubik's Cube"></div>
+        <div class="hint">Drag to orbit · Scroll to zoom</div>
+      </div>
+
+      <div class="control-bar">
+        <div class="control-copy">
+          <strong>Ready to twist?</strong>
+          <span>Every turn is animated in real time.</span>
+        </div>
+        <div class="buttons">
+          <button class="action scramble" id="scrambleBtn">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+              <path d="M16 3h5v5M4 20 21 3M21 16v5h-5M15 15l6 6M4 4l5 5"/>
+            </svg>
+            Scramble
+          </button>
+          <button class="action solve" id="solveBtn">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+              <path d="M20 7h-9M14 17H5M17 4l3 3-3 3M7 14l-3 3 3 3"/>
+            </svg>
+            Solve
+          </button>
+        </div>
+      </div>
+
+      <div class="progress-track"><div id="progress"></div></div>
+    </section>
+  </main>
+
+  <script type="importmap">
+    {
+      "imports": {
+        "three": "https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js",
+        "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/"
+      }
+    }
+  </script>
+
+  <script type="module">
+    import * as THREE from "three";
+    import { OrbitControls } from "three/addons/controls/OrbitControls.js";
+    import { RoundedBoxGeometry } from "three/addons/geometries/RoundedBoxGeometry.js";
+
+    const ui = {
+      viewport: document.getElementById("viewport"),
+      scramble: document.getElementById("scrambleBtn"),
+      solve: document.getElementById("solveBtn"),
+      status: document.getElementById("status"),
+      detail: document.getElementById("statusDetail"),
+      dot: document.getElementById("statusDot"),
+      badge: document.getElementById("moveBadge"),
+      progress: document.getElementById("progress"),
+      card: document.getElementById("card")
+    };
+
+    // Renderer and camera
+    const scene = new THREE.Scene();
+    const camera = new THREE.PerspectiveCamera(38, 1, 0.1, 100);
+    camera.position.set(5.8, 4.7, 7.2);
+
+    const renderer = new THREE.WebGLRenderer({
+      antialias: true,
+      alpha: true
+    });
+    renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+    renderer.setClearColor(0x000000, 0);
+    renderer.outputColorSpace = THREE.SRGBColorSpace;
+    renderer.toneMapping = THREE.ACESFilmicToneMapping;
+    renderer.toneMappingExposure = 1.15;
+    renderer.shadowMap.enabled = true;
+    renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+    ui.viewport.appendChild(renderer.domElement);
+
+    const controls = new OrbitControls(camera, renderer.domElement);
+    controls.enableDamping = true;
+    controls.dampingFactor = 0.075;
+    controls.enablePan = false;
+    controls.minDistance = 6.5;
+    controls.maxDistance = 15;
+    controls.minPolarAngle = 0.12;
+    controls.maxPolarAngle = Math.PI * 0.86;
+    controls.target.set(0, -0.05, 0);
+    controls.update();
+
+    // Lighting
+    scene.add(new THREE.HemisphereLight(0xffffff, 0x20253e, 2.1));
+
+    const keyLight = new THREE.DirectionalLight(0xffffff, 3.2);
+    keyLight.position.set(4, 8, 6);
+    keyLight.castShadow = true;
+    keyLight.shadow.mapSize.set(1024, 1024);
+    keyLight.shadow.camera.left = -5;
+    keyLight.shadow.camera.right = 5;
+    keyLight.shadow.camera.top = 5;
+    keyLight.shadow.camera.bottom = -5;
+    keyLight.shadow.camera.near = 0.5;
+    keyLight.shadow.camera.far = 25;
+    keyLight.shadow.bias = -0.0004;
+    scene.add(keyLight);
+
+    const rimLight = new THREE.DirectionalLight(0x88aaff, 1.7);
+    rimLight.position.set(-5, 3, -4);
+    scene.add(rimLight);
+
+    const fillLight = new THREE.DirectionalLight(0x77ffda, 0.7);
+    fillLight.position.set(-3, -2, 5);
+    scene.add(fillLight);
+
+    // Soft shadow beneath the cube
+    const floor = new THREE.Mesh(
+      new THREE.PlaneGeometry(30, 30),
+      new THREE.ShadowMaterial({ opacity: 0.22 })
+    );
+    floor.rotation.x = -Math.PI / 2;
+    floor.position.y = -2.15;
+    floor.receiveShadow = true;
+    scene.add(floor);
+
+    // Cube construction
+    const cubeRoot = new THREE.Group();
+    scene.add(cubeRoot);
+
+    const cubies = [];
+    const STEP = 1.02;
+    const CUBIE_SIZE = 0.94;
+
+    const baseGeometry = new RoundedBoxGeometry(
+      CUBIE_SIZE, CUBIE_SIZE, CUBIE_SIZE, 5, 0.08
+    );
+    const baseMaterial = new THREE.MeshPhysicalMaterial({
+      color: 0x11141b,
+      roughness: 0.27,
+      metalness: 0.12,
+      clearcoat: 0.55,
+      clearcoatRoughness: 0.25
+    });
+
+    function roundedSquareGeometry(size, radius) {
+      const h = size / 2;
+      const shape = new THREE.Shape();
+
+      shape.moveTo(-h + radius, -h);
+      shape.lineTo(h - radius, -h);
+      shape.quadraticCurveTo(h, -h, h, -h + radius);
+      shape.lineTo(h, h - radius);
+      shape.quadraticCurveTo(h, h, h - radius, h);
+      shape.lineTo(-h + radius, h);
+      shape.quadraticCurveTo(-h, h, -h, h - radius);
+      shape.lineTo(-h, -h + radius);
+      shape.quadraticCurveTo(-h, -h, -h + radius, -h);
+
+      return new THREE.ShapeGeometry(shape, 5);
+    }
+
+    const stickerGeometry = roundedSquareGeometry(0.76, 0.085);
+    const stickerOffset = CUBIE_SIZE / 2 + 0.008;
+
+    const colors = {
+      right: 0xff4057,
+      left: 0xff8b2c,
+      up: 0xf4f6ff,
+      down: 0xffd431,
+      front: 0x27d77d,
+      back: 0x397cf6
+    };
+
+    const stickerMaterials = {};
+    for (const [name, color] of Object.entries(colors)) {
+      stickerMaterials[name] = new THREE.MeshPhysicalMaterial({
+        color,
+        roughness: 0.24,
+        metalness: 0.02,
+        clearcoat: 0.85,
+        clearcoatRoughness: 0.18
+      });
+    }
+
+    function addSticker(cubie, material, position, rotation) {
+      const sticker = new THREE.Mesh(stickerGeometry, material);
+      sticker.position.set(...position);
+      sticker.rotation.set(...rotation);
+      cubie.add(sticker);
+    }
+
+    for (let x = -1; x <= 1; x++) {
+      for (let y = -1; y <= 1; y++) {
+        for (let z = -1; z <= 1; z++) {
+          const cubie = new THREE.Group();
+          cubie.position.set(x * STEP, y * STEP, z * STEP);
+          cubie.userData.coord = { x, y, z };
+
+          const base = new THREE.Mesh(baseGeometry, baseMaterial);
+          base.castShadow = true;
+          base.receiveShadow = true;
+          cubie.add(base);
+
+          if (x === 1) {
+            addSticker(cubie, stickerMaterials.right,
+              [stickerOffset, 0, 0], [0, Math.PI / 2, 0]);
+          }
+          if (x === -1) {
+            addSticker(cubie, stickerMaterials.left,
+              [-stickerOffset, 0, 0], [0, -Math.PI / 2, 0]);
+          }
+          if (y === 1) {
+            addSticker(cubie, stickerMaterials.up,
+              [0, stickerOffset, 0], [-Math.PI / 2, 0, 0]);
+          }
+          if (y === -1) {
+            addSticker(cubie, stickerMaterials.down,
+              [0, -stickerOffset, 0], [Math.PI / 2, 0, 0]);
+          }
+          if (z === 1) {
+            addSticker(cubie, stickerMaterials.front,
+              [0, 0, stickerOffset], [0, 0, 0]);
+          }
+          if (z === -1) {
+            addSticker(cubie, stickerMaterials.back,
+              [0, 0, -stickerOffset], [0, Math.PI, 0]);
+          }
+
+          cubeRoot.add(cubie);
+          cubies.push(cubie);
+        }
+      }
+    }
+
+    // Move engine
+    const FACES = [
+      { name: "R", axis: "x", layer:  1, clockwise: -1 },
+      { name: "L", axis: "x", layer: -1, clockwise:  1 },
+      { name: "U", axis: "y", layer:  1, clockwise: -1 },
+      { name: "D", axis: "y", layer: -1, clockwise:  1 },
+      { name: "F", axis: "z", layer:  1, clockwise: -1 },
+      { name: "B", axis: "z", layer: -1, clockwise:  1 }
+    ];
+
+    let history = [];
+    let pending = [];
+    let active = null;
+    let operation = null;
+    let batchDone = 0;
+    let batchTotal = 0;
+
+    function generateScramble(count = 22) {
+      const moves = [];
+      let previousAxis = null;
+
+      for (let i = 0; i < count; i++) {
+        const choices = FACES.filter(face => face.axis !== previousAxis);
+        const face = choices[Math.floor(Math.random() * choices.length)];
+        previousAxis = face.axis;
+
+        const roll = Math.random();
+        const amount = roll < 0.45 ? 1 : roll < 0.9 ? -1 : 2;
+        const suffix = amount === 2 ? "2" : amount === -1 ? "′" : "";
+
+        moves.push({
+          axis: face.axis,
+          layer: face.layer,
+          dir: face.clockwise * amount,
+          label: face.name + suffix
+        });
+      }
+      return moves;
+    }
+
+    function inverseLabel(label) {
+      if (label.endsWith("2")) return label;
+      if (label.endsWith("′")) return label.slice(0, -1);
+      return label + "′";
+    }
+
+    function refreshUI() {
+      const busy = operation !== null;
+      ui.scramble.disabled = busy;
+      ui.solve.disabled = busy || history.length === 0;
+      ui.card.setAttribute("aria-busy", String(busy));
+
+      ui.dot.classList.toggle("busy", busy);
+      ui.dot.classList.toggle(
+        "scrambled",
+        !busy && history.length > 0
+      );
+    }
+
+    function runMoves(moves, type, baseDuration) {
+      pending = moves.map(move => ({ ...move }));
+      operation = type;
+      batchDone = 0;
+      batchTotal = moves.length;
+
+      ui.status.textContent =
+        type === "scrambling" ? "Scrambling…" : "Solving…";
+      ui.progress.style.width = "0%";
+      refreshUI();
+      startNextMove(baseDuration);
+    }
+
+    function startNextMove(baseDuration = operation === "solving" ? 105 : 165) {
+      if (!pending.length) {
+        completeBatch();
+        return;
+      }
+
+      const move = pending.shift();
+      const selected = cubies.filter(
+        cubie => cubie.userData.coord[move.axis] === move.layer
+      );
+
+      const pivot = new THREE.Group();
+      cubeRoot.add(pivot);
+      selected.forEach(cubie => pivot.attach(cubie));
+
+      active = {
+        move,
+        pivot,
+        cubies: selected,
+        start: performance.now(),
+        duration: baseDuration * (Math.abs(move.dir) === 2 ? 1.3 : 1),
+        angle: move.dir * Math.PI / 2
+      };
+
+      ui.badge.textContent = move.label;
+      ui.detail.textContent =
+        `${batchDone + 1} of ${batchTotal} · ${move.label}`;
+    }
+
+    function finishActiveMove() {
+      const finished = active;
+      const { pivot, cubies: selected, move, angle } = finished;
+
+      pivot.rotation[move.axis] = angle;
+      pivot.updateMatrixWorld(true);
+
+      for (const cubie of selected) {
+        cubeRoot.attach(cubie);
+
+        // Snap coordinates to prevent tiny floating-point errors accumulating.
+        const coord = {
+          x: Math.round(cubie.position.x / STEP),
+          y: Math.round(cubie.position.y / STEP),
+          z: Math.round(cubie.position.z / STEP)
+        };
+
+        cubie.position.set(
+          coord.x * STEP,
+          coord.y * STEP,
+          coord.z * STEP
+        );
+        cubie.quaternion.normalize();
+        cubie.userData.coord = coord;
+      }
+
+      cubeRoot.remove(pivot);
+      active = null;
+
+      if (operation === "scrambling") {
+        history.push({ ...move });
+      }
+
+      batchDone++;
+      ui.progress.style.width = `${(batchDone / batchTotal) * 100}%`;
+
+      if (pending.length) startNextMove();
+      else completeBatch();
+    }
+
+    function completeBatch() {
+      const completedOperation = operation;
+      operation = null;
+
+      if (completedOperation === "solving") {
+        history = [];
+        ui.status.textContent = "Solved";
+        ui.detail.textContent = "All six faces aligned";
+        ui.badge.textContent = "Complete";
+      } else {
+        ui.status.textContent = "Scrambled";
+        ui.detail.textContent =
+          `${history.length} ${history.length === 1 ? "move" : "moves"} from solved`;
+        ui.badge.textContent = "Ready";
+      }
+
+      refreshUI();
+    }
+
+    ui.scramble.addEventListener("click", () => {
+      if (operation) return;
+      runMoves(generateScramble(), "scrambling", 165);
+    });
+
+    ui.solve.addEventListener("click", () => {
+      if (operation || history.length === 0) return;
+
+      const solution = history
+        .slice()
+        .reverse()
+        .map(move => ({
+          ...move,
+          dir: -move.dir,
+          label: inverseLabel(move.label)
+        }));
+
+      runMoves(solution, "solving", 105);
+    });
+
+    // Animation and resizing
+    function easeInOutCubic(t) {
+      return t < 0.5
+        ? 4 * t * t * t
+        : 1 - Math.pow(-2 * t + 2, 3) / 2;
+    }
+
+    function animate(now) {
+      if (active) {
+        const t = Math.min((now - active.start) / active.duration, 1);
+        active.pivot.rotation[active.move.axis] =
+          active.angle * easeInOutCubic(t);
+
+        if (t >= 1) finishActiveMove();
+      }
+
+      controls.update();
+      renderer.render(scene, camera);
+    }
+
+    function resize() {
+      const width = ui.viewport.clientWidth;
+      const height = ui.viewport.clientHeight;
+      if (!width || !height) return;
+
+      camera.aspect = width / height;
+      camera.updateProjectionMatrix();
+      renderer.setSize(width, height, false);
+    }
+
+    new ResizeObserver(resize).observe(ui.viewport);
+    resize();
+    refreshUI();
+    renderer.setAnimationLoop(animate);
+  </script>
+</body>
+</html>

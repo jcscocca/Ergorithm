@@ -1,0 +1,45 @@
+Ergo on two Macs
+Copyright 2026 jcscocca. Licensed under the Apache License, Version 2.0 (LICENSE), except as below.
+
+patches/mlx-serve-ergo.patch changes mlx-serve, which is under the MIT License as a whole. Some portions it took from others keep
+their own licenses, mostly Apache-2.0, as mlx-serve's NOTICE lists. Our own lines in the patch are under the MIT License, like mlx-serve. The MIT License's text is at the end of this file. The patch also
+changes and includes parts of:
+
+  mlx-serve, Copyright (c) 2026 David Dalcu, MIT License. https://github.com/ddalcu/mlx-serve
+  STRML's Ergo plugin for mlx-serve, MIT License (its fork's LICENSE names David Dalcu). https://github.com/STRML/mlx-serve
+  MLX, Copyright (c) 2023 Apple Inc., MIT License. https://github.com/ml-explore/mlx
+  TFQ, Apache License, Version 2.0. https://github.com/ashhart/TFQ
+  TensorFold, Apache License, Version 2.0. https://github.com/ashhart/TensorFold
+    The Metal files that say "adapted from TensorFold" stay under the Apache License, Version 2.0, as their headers say. They
+    were adapted from TensorFold's feat/mlx-ergo-m5u-w8-tfq6 branch at commit bca43188 (December 2026), which is after
+    TensorFold's 0.6.0 release, so none of it is the older MIT-licensed code. TensorFold's NOTICE says:
+
+      TensorFold
+      Copyright 2026 TensorFold contributors
+      https://github.com/ashhart/TensorFold
+
+neuron-order.bin, on this repository's releases page, is made from Amazon's Ergo and Ciru's Ergo, so it is under the Amazon Ergo
+Open-Weights License, and a copy of the license is beside it. tools/neuron_order.py remakes it from both.
+
+tools/sparse_down.py downloads weights from Ciru's Ergo, which are under Amazon's license too: https://huggingface.co/ciruai/M5-Ultra-512-CVQ-Amazon-Ergo-1.1T
+
+The patch adds its own entries to mlx-serve's NOTICE. No model weights are included. Ergo and its DSpark drafter are Amazon's, under the
+Amazon Ergo Open-Weights License; read it, and TensorFold's model card, before you download or use them.
+The license is at https://huggingface.co/Amazon-FMR/Ergo/blob/main/LICENSE.md. TensorFold's and Ciru's model cards
+name the same license for their weights.
+
+MIT License, for our own lines in patches/mlx-serve-ergo.patch
+
+Copyright (c) 2026 jcscocca
+
+Permission is hereby granted, free of charge, to any person obtaining a copy of this software and associated documentation files
+(the "Software"), to deal in the Software without restriction, including without limitation the rights to use, copy, modify,
+merge, publish, distribute, sublicense, and/or sell copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES
+OF MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE
+LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR
+IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.

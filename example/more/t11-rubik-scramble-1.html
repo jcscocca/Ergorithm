@@ -1,0 +1,674 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Chroma — Rubik’s Cube</title>
+  <style>
+    * { box-sizing: border-box; }
+
+    :root {
+      font-family: Inter, ui-rounded, system-ui, -apple-system, BlinkMacSystemFont,
+        "Segoe UI", sans-serif;
+      color: #182038;
+    }
+
+    body {
+      margin: 0;
+      overflow: hidden;
+      background: #f2f5ff;
+    }
+
+    #scene, canvas {
+      position: fixed;
+      inset: 0;
+      display: block;
+    }
+
+    .topbar {
+      position: fixed;
+      z-index: 2;
+      top: 0;
+      left: 0;
+      right: 0;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 16px;
+      padding: 24px 28px;
+      pointer-events: none;
+    }
+
+    .brand {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+    }
+
+    .logo {
+      display: grid;
+      grid-template-columns: repeat(3, 7px);
+      gap: 3px;
+      padding: 10px;
+      border-radius: 14px;
+      background: #171c2d;
+      box-shadow: 0 8px 24px #27335d26;
+      transform: rotate(-6deg);
+    }
+
+    .logo i {
+      width: 7px;
+      height: 7px;
+      border-radius: 2px;
+    }
+
+    .logo i:nth-child(1) { background: #ff4961; }
+    .logo i:nth-child(2) { background: #ffd84d; }
+    .logo i:nth-child(3) { background: #3b82f6; }
+    .logo i:nth-child(4) { background: #22c55e; }
+    .logo i:nth-child(5) { background: #fff; }
+    .logo i:nth-child(6) { background: #ff8b35; }
+    .logo i:nth-child(7) { background: #3b82f6; }
+    .logo i:nth-child(8) { background: #ff4961; }
+    .logo i:nth-child(9) { background: #22c55e; }
+
+    h1 {
+      margin: 0;
+      font-size: 20px;
+      letter-spacing: -0.5px;
+    }
+
+    .brand p {
+      margin: 2px 0 0;
+      color: #77819c;
+      font-size: 12px;
+    }
+
+    .status {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      padding: 10px 15px;
+      border: 1px solid #ffffffcc;
+      border-radius: 999px;
+      background: #ffffffa8;
+      box-shadow: 0 8px 30px #33406612;
+      backdrop-filter: blur(14px);
+      font-size: 13px;
+      font-weight: 650;
+    }
+
+    .dot {
+      width: 8px;
+      height: 8px;
+      border-radius: 50%;
+      background: #22c55e;
+      box-shadow: 0 0 0 4px #22c55e1c;
+    }
+
+    .dot.working {
+      background: #f59e0b;
+      box-shadow: 0 0 0 4px #f59e0b1c;
+      animation: pulse 0.8s infinite alternate;
+    }
+
+    @keyframes pulse {
+      to { transform: scale(0.65); opacity: 0.55; }
+    }
+
+    .bottom {
+      position: fixed;
+      z-index: 2;
+      bottom: 24px;
+      left: 50%;
+      width: min(92%, 460px);
+      transform: translateX(-50%);
+      text-align: center;
+    }
+
+    .panel {
+      padding: 15px;
+      border: 1px solid #ffffffd9;
+      border-radius: 24px;
+      background: #ffffffb8;
+      box-shadow: 0 18px 55px #3442692b;
+      backdrop-filter: blur(18px);
+    }
+
+    .meta {
+      display: flex;
+      justify-content: space-between;
+      gap: 12px;
+      padding: 0 4px 10px;
+      color: #69748e;
+      font-size: 12px;
+      font-weight: 600;
+    }
+
+    #moveLabel {
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+
+    .progress {
+      height: 3px;
+      margin-bottom: 13px;
+      overflow: hidden;
+      border-radius: 4px;
+      background: #dfe5f5;
+    }
+
+    .progress i {
+      display: block;
+      width: 0;
+      height: 100%;
+      border-radius: inherit;
+      background: linear-gradient(90deg, #7657ff, #bc5df4, #ff5c7a);
+      transition: width 180ms ease;
+    }
+
+    .controls {
+      display: flex;
+      gap: 11px;
+    }
+
+    button {
+      display: flex;
+      flex: 1;
+      align-items: center;
+      justify-content: center;
+      gap: 8px;
+      min-height: 50px;
+      border: 0;
+      border-radius: 15px;
+      font: inherit;
+      font-size: 14px;
+      font-weight: 750;
+      cursor: pointer;
+      transition: transform 150ms ease, box-shadow 150ms ease, opacity 150ms ease;
+    }
+
+    button svg {
+      width: 18px;
+      height: 18px;
+      fill: none;
+      stroke: currentColor;
+      stroke-width: 2.2;
+      stroke-linecap: round;
+      stroke-linejoin: round;
+    }
+
+    button:not(:disabled):hover {
+      transform: translateY(-2px);
+    }
+
+    button:not(:disabled):active {
+      transform: translateY(0) scale(0.98);
+    }
+
+    #scramble {
+      color: white;
+      background: linear-gradient(135deg, #7057f6, #a855e8);
+      box-shadow: 0 8px 20px #8257e942;
+    }
+
+    #solve {
+      color: #25304a;
+      background: white;
+      box-shadow: 0 5px 16px #33406616;
+    }
+
+    button:disabled {
+      opacity: 0.4;
+      cursor: not-allowed;
+    }
+
+    .hint {
+      margin: 11px 0 0;
+      color: #737e98;
+      font-size: 11px;
+      text-shadow: 0 1px white;
+    }
+
+    #loading {
+      position: fixed;
+      z-index: 5;
+      inset: 0;
+      display: grid;
+      place-items: center;
+      background: #f2f5ff;
+      color: #69748e;
+      font-size: 14px;
+      transition: opacity 400ms ease;
+      pointer-events: none;
+    }
+
+    #loading.hidden { opacity: 0; }
+
+    @media (max-width: 600px) {
+      .topbar { padding: 18px; }
+      .brand p { display: none; }
+      .status { padding: 9px 12px; font-size: 12px; }
+      .bottom { bottom: 16px; }
+    }
+  </style>
+
+  <script type="importmap">
+    {
+      "imports": {
+        "three": "https://cdn.jsdelivr.net/npm/three@0.161.0/build/three.module.js",
+        "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.161.0/examples/jsm/"
+      }
+    }
+  </script>
+</head>
+<body>
+  <div id="scene"></div>
+
+  <header class="topbar">
+    <div class="brand">
+      <span class="logo" aria-hidden="true">
+        <i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i>
+      </span>
+      <div>
+        <h1>Chroma Cube</h1>
+        <p>Scramble. Solve. Repeat.</p>
+      </div>
+    </div>
+    <div class="status">
+      <span class="dot" id="statusDot"></span>
+      <span id="statusText" aria-live="polite">Ready to scramble</span>
+    </div>
+  </header>
+
+  <section class="bottom" aria-label="Cube controls">
+    <div class="panel">
+      <div class="meta">
+        <span id="moveLabel">Solved state</span>
+        <span id="counter">Ready</span>
+      </div>
+      <div class="progress"><i id="progressBar"></i></div>
+      <div class="controls">
+        <button id="scramble" type="button">
+          <svg viewBox="0 0 24 24" aria-hidden="true">
+            <path d="M16 3h5v5M4 20 21 3M21 16v5h-5M15 15l6 6M4 4l5 5"/>
+          </svg>
+          Scramble
+        </button>
+        <button id="solve" type="button" disabled>
+          <svg viewBox="0 0 24 24" aria-hidden="true">
+            <path d="m5 12 4 4L19 6"/>
+          </svg>
+          Solve
+        </button>
+      </div>
+    </div>
+    <p class="hint">Drag to orbit · Scroll or pinch to zoom</p>
+  </section>
+
+  <div id="loading">Building your cube…</div>
+
+  <script type="module">
+    import * as THREE from "three";
+    import { OrbitControls } from "three/addons/controls/OrbitControls.js";
+    import { RoundedBoxGeometry } from "three/addons/geometries/RoundedBoxGeometry.js";
+
+    const ui = {
+      scramble: document.getElementById("scramble"),
+      solve: document.getElementById("solve"),
+      status: document.getElementById("statusText"),
+      dot: document.getElementById("statusDot"),
+      move: document.getElementById("moveLabel"),
+      counter: document.getElementById("counter"),
+      progress: document.getElementById("progressBar")
+    };
+
+    // Scene and renderer
+    const scene = new THREE.Scene();
+    scene.background = new THREE.Color(0xf2f5ff);
+    scene.fog = new THREE.Fog(0xf2f5ff, 15, 29);
+
+    const camera = new THREE.PerspectiveCamera(
+      38, innerWidth / innerHeight, 0.1, 100
+    );
+    camera.position.set(5.7, 4.7, 6.8);
+
+    const renderer = new THREE.WebGLRenderer({ antialias: true });
+    renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
+    renderer.setSize(innerWidth, innerHeight);
+    renderer.shadowMap.enabled = true;
+    renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+    renderer.outputColorSpace = THREE.SRGBColorSpace;
+    renderer.toneMapping = THREE.ACESFilmicToneMapping;
+    renderer.toneMappingExposure = 1.12;
+    document.getElementById("scene").appendChild(renderer.domElement);
+
+    const controls = new OrbitControls(camera, renderer.domElement);
+    controls.enableDamping = true;
+    controls.dampingFactor = 0.065;
+    controls.enablePan = false;
+    controls.minDistance = 6;
+    controls.maxDistance = 15;
+    controls.target.set(0, 0, 0);
+
+    // Lighting and floor
+    scene.add(new THREE.HemisphereLight(0xffffff, 0x8792b3, 1.9));
+
+    const keyLight = new THREE.DirectionalLight(0xffffff, 3);
+    keyLight.position.set(4, 7, 6);
+    keyLight.castShadow = true;
+    keyLight.shadow.mapSize.set(1024, 1024);
+    keyLight.shadow.camera.left = -5;
+    keyLight.shadow.camera.right = 5;
+    keyLight.shadow.camera.top = 5;
+    keyLight.shadow.camera.bottom = -5;
+    keyLight.shadow.camera.near = 0.5;
+    keyLight.shadow.camera.far = 20;
+    keyLight.shadow.bias = -0.0005;
+    scene.add(keyLight);
+
+    const rimLight = new THREE.DirectionalLight(0xa9bdff, 1.7);
+    rimLight.position.set(-5, 3, -4);
+    scene.add(rimLight);
+
+    const floor = new THREE.Mesh(
+      new THREE.PlaneGeometry(40, 40),
+      new THREE.MeshStandardMaterial({ color: 0xe9eeff, roughness: 1 })
+    );
+    floor.rotation.x = -Math.PI / 2;
+    floor.position.y = -2.05;
+    floor.receiveShadow = true;
+    scene.add(floor);
+
+    // Cube construction
+    const cube = new THREE.Group();
+    cube.position.y = 0.1;
+    scene.add(cube);
+
+    const pivot = new THREE.Group();
+    cube.add(pivot);
+
+    const cubies = [];
+    const SIZE = 0.94;
+    const SPACING = 1.02;
+
+    const bodyGeometry = new RoundedBoxGeometry(SIZE, SIZE, SIZE, 4, 0.065);
+    const bodyMaterial = new THREE.MeshPhysicalMaterial({
+      color: 0x171b29,
+      roughness: 0.3,
+      metalness: 0.12,
+      clearcoat: 0.4
+    });
+
+    function makeStickerGeometry() {
+      const s = 0.385;
+      const r = 0.075;
+      const shape = new THREE.Shape();
+
+      shape.moveTo(-s + r, -s);
+      shape.lineTo(s - r, -s);
+      shape.quadraticCurveTo(s, -s, s, -s + r);
+      shape.lineTo(s, s - r);
+      shape.quadraticCurveTo(s, s, s - r, s);
+      shape.lineTo(-s + r, s);
+      shape.quadraticCurveTo(-s, s, -s, s - r);
+      shape.lineTo(-s, -s + r);
+      shape.quadraticCurveTo(-s, -s, -s + r, -s);
+
+      return new THREE.ShapeGeometry(shape, 6);
+    }
+
+    const stickerGeometry = makeStickerGeometry();
+    const stickerMaterials = {};
+    const colors = {
+      right: 0xff4057,
+      left: 0xff8b2c,
+      up: 0xffffff,
+      down: 0xffd83d,
+      front: 0x22c55e,
+      back: 0x3478f6
+    };
+
+    for (const [face, color] of Object.entries(colors)) {
+      stickerMaterials[face] = new THREE.MeshPhysicalMaterial({
+        color,
+        roughness: 0.22,
+        metalness: 0.02,
+        clearcoat: 0.9,
+        clearcoatRoughness: 0.15
+      });
+    }
+
+    function addSticker(cubie, face) {
+      const sticker = new THREE.Mesh(
+        stickerGeometry,
+        stickerMaterials[face]
+      );
+      const offset = SIZE / 2 + 0.008;
+
+      if (face === "right") {
+        sticker.position.x = offset;
+        sticker.rotation.y = Math.PI / 2;
+      } else if (face === "left") {
+        sticker.position.x = -offset;
+        sticker.rotation.y = -Math.PI / 2;
+      } else if (face === "up") {
+        sticker.position.y = offset;
+        sticker.rotation.x = -Math.PI / 2;
+      } else if (face === "down") {
+        sticker.position.y = -offset;
+        sticker.rotation.x = Math.PI / 2;
+      } else if (face === "front") {
+        sticker.position.z = offset;
+      } else if (face === "back") {
+        sticker.position.z = -offset;
+        sticker.rotation.y = Math.PI;
+      }
+
+      cubie.add(sticker);
+    }
+
+    for (let x = -1; x <= 1; x++) {
+      for (let y = -1; y <= 1; y++) {
+        for (let z = -1; z <= 1; z++) {
+          const cubie = new THREE.Mesh(bodyGeometry, bodyMaterial);
+          cubie.position.set(x * SPACING, y * SPACING, z * SPACING);
+          cubie.castShadow = true;
+          cubie.receiveShadow = true;
+          cubie.userData.coord = new THREE.Vector3(x, y, z);
+
+          if (x === 1) addSticker(cubie, "right");
+          if (x === -1) addSticker(cubie, "left");
+          if (y === 1) addSticker(cubie, "up");
+          if (y === -1) addSticker(cubie, "down");
+          if (z === 1) addSticker(cubie, "front");
+          if (z === -1) addSticker(cubie, "back");
+
+          cube.add(cubie);
+          cubies.push(cubie);
+        }
+      }
+    }
+
+    // Animated layer rotation
+    const AXES = {
+      x: new THREE.Vector3(1, 0, 0),
+      y: new THREE.Vector3(0, 1, 0),
+      z: new THREE.Vector3(0, 0, 1)
+    };
+
+    function turn(move, duration = 180) {
+      return new Promise(resolve => {
+        const selected = cubies.filter(
+          cubie => Math.round(cubie.userData.coord[move.axis]) === move.layer
+        );
+
+        pivot.rotation.set(0, 0, 0);
+        selected.forEach(cubie => pivot.attach(cubie));
+
+        const angle = move.dir * Math.PI / 2;
+        const start = performance.now();
+
+        function frame(now) {
+          const t = Math.min((now - start) / duration, 1);
+          const eased = t < 0.5
+            ? 4 * t * t * t
+            : 1 - Math.pow(-2 * t + 2, 3) / 2;
+
+          pivot.rotation[move.axis] = angle * eased;
+
+          if (t < 1) {
+            requestAnimationFrame(frame);
+            return;
+          }
+
+          pivot.updateMatrixWorld(true);
+
+          for (const cubie of selected) {
+            cube.attach(cubie);
+
+            const p = cubie.userData.coord
+              .clone()
+              .applyAxisAngle(AXES[move.axis], angle);
+
+            cubie.userData.coord.set(
+              Math.round(p.x),
+              Math.round(p.y),
+              Math.round(p.z)
+            );
+          }
+
+          pivot.rotation.set(0, 0, 0);
+          pivot.updateMatrixWorld(true);
+          resolve();
+        }
+
+        requestAnimationFrame(frame);
+      });
+    }
+
+    // Scramble and solve state
+    const FACES = [
+      { axis: "x", layer: 1, label: "R" },
+      { axis: "x", layer: -1, label: "L" },
+      { axis: "y", layer: 1, label: "U" },
+      { axis: "y", layer: -1, label: "D" },
+      { axis: "z", layer: 1, label: "F" },
+      { axis: "z", layer: -1, label: "B" }
+    ];
+
+    let busy = false;
+    let scrambled = false;
+    let scrambleMoves = [];
+
+    const pause = ms => new Promise(resolve => setTimeout(resolve, ms));
+    const notation = move => move.label + (move.dir < 0 ? "′" : "");
+
+    function createScramble(length = 18) {
+      const moves = [];
+      let previousFace = "";
+
+      while (moves.length < length) {
+        const face = FACES[Math.floor(Math.random() * FACES.length)];
+        if (face.label === previousFace) continue;
+
+        moves.push({
+          ...face,
+          dir: Math.random() < 0.5 ? -1 : 1
+        });
+        previousFace = face.label;
+      }
+
+      return moves;
+    }
+
+    function syncUI() {
+      ui.scramble.disabled = busy || scrambled;
+      ui.solve.disabled = busy || !scrambled;
+      ui.dot.classList.toggle("working", busy);
+    }
+
+    function setProgress(value) {
+      ui.progress.style.width = `${Math.round(value * 100)}%`;
+    }
+
+    ui.scramble.addEventListener("click", async () => {
+      if (busy || scrambled) return;
+
+      busy = true;
+      syncUI();
+      setProgress(0);
+
+      const moves = createScramble();
+      ui.status.textContent = "Scrambling…";
+
+      for (let i = 0; i < moves.length; i++) {
+        ui.move.textContent = `Turning ${notation(moves[i])}`;
+        ui.counter.textContent = `${i + 1} / ${moves.length}`;
+        await turn(moves[i], 190);
+        setProgress((i + 1) / moves.length);
+        await pause(35);
+      }
+
+      scrambleMoves = moves;
+      scrambled = true;
+      busy = false;
+      ui.status.textContent = "Scrambled";
+      ui.move.textContent = "Ready to solve";
+      ui.counter.textContent = `${moves.length} moves`;
+      syncUI();
+    });
+
+    ui.solve.addEventListener("click", async () => {
+      if (busy || !scrambled) return;
+
+      busy = true;
+      syncUI();
+      setProgress(0);
+
+      const solution = scrambleMoves
+        .slice()
+        .reverse()
+        .map(move => ({ ...move, dir: -move.dir }));
+
+      ui.status.textContent = "Solving…";
+
+      for (let i = 0; i < solution.length; i++) {
+        ui.move.textContent = `Reversing ${notation(solution[i])}`;
+        ui.counter.textContent = `${i + 1} / ${solution.length}`;
+        await turn(solution[i], 160);
+        setProgress((i + 1) / solution.length);
+        await pause(25);
+      }
+
+      scrambleMoves = [];
+      scrambled = false;
+      busy = false;
+      ui.status.textContent = "Solved ✨";
+      ui.move.textContent = "Solved state";
+      ui.counter.textContent = "Ready";
+      syncUI();
+    });
+
+    function animate() {
+      requestAnimationFrame(animate);
+      controls.update();
+      renderer.render(scene, camera);
+    }
+
+    addEventListener("resize", () => {
+      camera.aspect = innerWidth / innerHeight;
+      camera.updateProjectionMatrix();
+      renderer.setSize(innerWidth, innerHeight);
+      renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
+    });
+
+    syncUI();
+    animate();
+    requestAnimationFrame(() => {
+      document.getElementById("loading").classList.add("hidden");
+    });
+  </script>
+</body>
+</html>

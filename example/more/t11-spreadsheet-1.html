@@ -1,0 +1,740 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>10×10 Spreadsheet</title>
+  <style>
+    * { box-sizing: border-box; }
+
+    body {
+      margin: 24px;
+      color: #1f2937;
+      background: #f8fafc;
+      font-family: system-ui, sans-serif;
+    }
+
+    h1 {
+      margin: 0 0 8px;
+      font-size: 24px;
+    }
+
+    .help {
+      max-width: 850px;
+      margin: 0 0 16px;
+      line-height: 1.5;
+    }
+
+    .sheet-container {
+      max-width: 100%;
+      overflow: auto;
+      border: 1px solid #94a3b8;
+      background: white;
+    }
+
+    table {
+      border-collapse: collapse;
+      table-layout: fixed;
+    }
+
+    th {
+      min-width: 42px;
+      height: 32px;
+      padding: 4px;
+      border: 1px solid #cbd5e1;
+      background: #e2e8f0;
+      font-size: 13px;
+      text-align: center;
+      user-select: none;
+    }
+
+    thead th { min-width: 100px; }
+    thead th.corner { min-width: 42px; }
+
+    td {
+      width: 100px;
+      height: 34px;
+      padding: 0;
+      border: 1px solid #cbd5e1;
+    }
+
+    input.cell {
+      width: 100%;
+      height: 100%;
+      padding: 5px 7px;
+      border: 0;
+      border-radius: 0;
+      outline: none;
+      background: transparent;
+      font: 14px/1.2 ui-monospace, SFMono-Regular, Consolas, monospace;
+    }
+
+    input.cell:focus {
+      position: relative;
+      z-index: 1;
+      outline: 2px solid #2563eb;
+      outline-offset: -2px;
+      background: #eff6ff;
+    }
+
+    input.cell.error {
+      color: #b91c1c;
+      background: #fff1f2;
+    }
+  </style>
+</head>
+<body>
+  <h1>Spreadsheet</h1>
+  <p class="help">
+    Click a cell to edit it; press Enter or click away to commit. Formulas can use
+    numbers, references, parentheses, <code>+ - * /</code>, and
+    <code>SUM(A1:A5)</code>. Examples: <code>=A1+B2*2</code>,
+    <code>=(A1+A2)/2</code>. Dependent formulas recalculate automatically.
+  </p>
+
+  <div class="sheet-container">
+    <table>
+      <thead>
+        <tr id="column-headings">
+          <th class="corner" aria-hidden="true"></th>
+        </tr>
+      </thead>
+      <tbody id="sheet-body"></tbody>
+    </table>
+  </div>
+
+  <script>
+    (() => {
+      "use strict";
+
+      const COLUMNS = Array.from(
+        { length: 10 },
+        (_, index) => String.fromCharCode(65 + index)
+      );
+      const ROWS = 10;
+      const NUMBER_PATTERN =
+        /^[+-]?(?:\d+(?:\.\d*)?|\.\d+)(?:[eE][+-]?\d+)?$/;
+
+      const coordinates = [];
+      for (let row = 1; row <= ROWS; row++) {
+        for (const column of COLUMNS) {
+          coordinates.push(`${column}${row}`);
+        }
+      }
+
+      const rawValues = new Map(coordinates.map(coord => [coord, ""]));
+      const results = new Map();
+      const inputs = new Map();
+      let editing = null;
+
+      // Build the column headings and editable grid.
+      const headingRow = document.getElementById("column-headings");
+      for (const column of COLUMNS) {
+        const th = document.createElement("th");
+        th.scope = "col";
+        th.textContent = column;
+        headingRow.appendChild(th);
+      }
+
+      const tableBody = document.getElementById("sheet-body");
+      for (let row = 0; row < ROWS; row++) {
+        const tr = document.createElement("tr");
+        const rowHeading = document.createElement("th");
+        rowHeading.scope = "row";
+        rowHeading.textContent = row + 1;
+        tr.appendChild(rowHeading);
+
+        for (let column = 0; column < COLUMNS.length; column++) {
+          const coord = referenceName(column, row);
+          const td = document.createElement("td");
+          const input = document.createElement("input");
+
+          input.type = "text";
+          input.className = "cell";
+          input.dataset.cell = coord;
+          input.spellcheck = false;
+          input.autocomplete = "off";
+          input.setAttribute("aria-label", `Cell ${coord}`);
+
+          input.addEventListener("focus", () => beginEdit(coord));
+          input.addEventListener("blur", () => finishEdit(coord));
+          input.addEventListener("keydown", event => {
+            if (event.key === "Enter") {
+              event.preventDefault();
+              finishEdit(coord);
+              input.blur();
+
+              const position = locateReference(coord);
+              if (position.row + 1 < ROWS) {
+                const next = referenceName(
+                  position.column,
+                  position.row + 1
+                );
+                inputs.get(next).focus();
+              }
+            } else if (event.key === "Escape") {
+              event.preventDefault();
+              finishEdit(coord, true);
+              input.blur();
+            }
+          });
+
+          inputs.set(coord, input);
+          td.appendChild(input);
+          tr.appendChild(td);
+        }
+
+        tableBody.appendChild(tr);
+      }
+
+      class FormulaError extends Error {
+        constructor(code) {
+          super(code);
+          this.code = code;
+        }
+      }
+
+      function referenceName(column, row) {
+        return COLUMNS[column] + (row + 1);
+      }
+
+      function locateReference(ref) {
+        const match = /^([A-Z]+)([0-9]+)$/.exec(ref);
+        if (!match) return null;
+
+        let columnNumber = 0;
+        for (const letter of match[1]) {
+          columnNumber =
+            columnNumber * 26 + (letter.charCodeAt(0) - 64);
+        }
+
+        const rowNumber = Number(match[2]);
+        if (!Number.isSafeInteger(rowNumber)) return null;
+
+        return {
+          column: columnNumber - 1,
+          row: rowNumber - 1
+        };
+      }
+
+      function isInside(position) {
+        return (
+          position.column >= 0 &&
+          position.column < COLUMNS.length &&
+          position.row >= 0 &&
+          position.row < ROWS
+        );
+      }
+
+      function rangeCoordinates(startRef, endRef) {
+        const start = locateReference(startRef);
+        const end = locateReference(endRef);
+
+        if (
+          !start || !end ||
+          !isInside(start) || !isInside(end)
+        ) {
+          throw new FormulaError("#REF!");
+        }
+
+        const firstRow = Math.min(start.row, end.row);
+        const lastRow = Math.max(start.row, end.row);
+        const firstColumn = Math.min(start.column, end.column);
+        const lastColumn = Math.max(start.column, end.column);
+        const refs = [];
+
+        for (let row = firstRow; row <= lastRow; row++) {
+          for (
+            let column = firstColumn;
+            column <= lastColumn;
+            column++
+          ) {
+            refs.push(referenceName(column, row));
+          }
+        }
+
+        return refs;
+      }
+
+      function tokenize(source) {
+        const tokens = [];
+        const symbols = {
+          "+": { type: "operator", value: "+" },
+          "-": { type: "operator", value: "-" },
+          "*": { type: "operator", value: "*" },
+          "/": { type: "operator", value: "/" },
+          "(": { type: "(" },
+          ")": { type: ")" },
+          ":": { type: ":" }
+        };
+
+        let index = 0;
+        while (index < source.length) {
+          const char = source[index];
+
+          if (/\s/.test(char)) {
+            index++;
+            continue;
+          }
+
+          const rest = source.slice(index);
+          let match = rest.match(
+            /^(?:\d+(?:\.\d*)?|\.\d+)(?:[eE][+-]?\d+)?/
+          );
+
+          if (match) {
+            tokens.push({
+              type: "number",
+              value: Number(match[0])
+            });
+            index += match[0].length;
+            continue;
+          }
+
+          match = rest.match(/^[A-Za-z]+[0-9]+/);
+          if (match) {
+            tokens.push({
+              type: "ref",
+              value: match[0].toUpperCase()
+            });
+            index += match[0].length;
+            continue;
+          }
+
+          match = rest.match(/^[A-Za-z]+/);
+          if (match) {
+            tokens.push({
+              type: "identifier",
+              value: match[0].toUpperCase()
+            });
+            index += match[0].length;
+            continue;
+          }
+
+          if (symbols[char]) {
+            tokens.push(symbols[char]);
+            index++;
+            continue;
+          }
+
+          throw new FormulaError("#ERROR!");
+        }
+
+        tokens.push({ type: "end" });
+        return tokens;
+      }
+
+      function parseFormula(source) {
+        const tokens = tokenize(source.slice(1));
+        let position = 0;
+
+        const current = () => tokens[position];
+
+        function expect(type) {
+          if (current().type !== type) {
+            throw new FormulaError("#ERROR!");
+          }
+          return tokens[position++];
+        }
+
+        function takeOperator(operators) {
+          const token = current();
+          if (
+            token.type === "operator" &&
+            operators.includes(token.value)
+          ) {
+            position++;
+            return token.value;
+          }
+          return null;
+        }
+
+        function parsePrimary() {
+          const token = current();
+
+          if (token.type === "number") {
+            position++;
+            return { type: "number", value: token.value };
+          }
+
+          if (token.type === "ref") {
+            position++;
+            return { type: "ref", ref: token.value };
+          }
+
+          if (token.type === "identifier") {
+            if (token.value !== "SUM") {
+              throw new FormulaError("#ERROR!");
+            }
+
+            position++;
+            expect("(");
+            const start = expect("ref").value;
+            expect(":");
+            const end = expect("ref").value;
+            expect(")");
+            return { type: "sum", start, end };
+          }
+
+          if (token.type === "(") {
+            position++;
+            const expression = parseExpression();
+            expect(")");
+            return expression;
+          }
+
+          throw new FormulaError("#ERROR!");
+        }
+
+        function parseUnary() {
+          const operator = takeOperator(["+", "-"]);
+          if (operator) {
+            return {
+              type: "unary",
+              operator,
+              operand: parseUnary()
+            };
+          }
+          return parsePrimary();
+        }
+
+        function parseTerm() {
+          let left = parseUnary();
+          let operator;
+
+          while ((operator = takeOperator(["*", "/"]))) {
+            left = {
+              type: "binary",
+              operator,
+              left,
+              right: parseUnary()
+            };
+          }
+
+          return left;
+        }
+
+        function parseExpression() {
+          let left = parseTerm();
+          let operator;
+
+          while ((operator = takeOperator(["+", "-"]))) {
+            left = {
+              type: "binary",
+              operator,
+              left,
+              right: parseTerm()
+            };
+          }
+
+          return left;
+        }
+
+        const ast = parseExpression();
+        if (current().type !== "end") {
+          throw new FormulaError("#ERROR!");
+        }
+        return ast;
+      }
+
+      function collectDependencies(node, target) {
+        if (node.type === "ref") {
+          const position = locateReference(node.ref);
+          if (position && isInside(position)) {
+            target.add(
+              referenceName(position.column, position.row)
+            );
+          }
+        } else if (node.type === "sum") {
+          try {
+            for (const ref of rangeCoordinates(
+              node.start,
+              node.end
+            )) {
+              target.add(ref);
+            }
+          } catch {
+            // Invalid ranges produce #REF! during evaluation.
+          }
+        } else if (node.type === "unary") {
+          collectDependencies(node.operand, target);
+        } else if (node.type === "binary") {
+          collectDependencies(node.left, target);
+          collectDependencies(node.right, target);
+        }
+      }
+
+      function formatNumber(value) {
+        if (Object.is(value, -0)) return "0";
+        return String(Number(value.toPrecision(15)));
+      }
+
+      function numberResult(value) {
+        if (!Number.isFinite(value)) {
+          throw new FormulaError("#NUM!");
+        }
+        return {
+          type: "number",
+          value,
+          display: formatNumber(value)
+        };
+      }
+
+      function textResult(text) {
+        return { type: "text", value: text, display: text };
+      }
+
+      function emptyResult() {
+        return { type: "empty", value: 0, display: "" };
+      }
+
+      function errorResult(code) {
+        return { type: "error", value: code, display: code };
+      }
+
+      function getCellResult(ref) {
+        const position = locateReference(ref);
+
+        if (!position || !isInside(position)) {
+          throw new FormulaError("#REF!");
+        }
+
+        const coord = referenceName(
+          position.column,
+          position.row
+        );
+        const result = results.get(coord);
+
+        if (!result) throw new FormulaError("#CIRCULAR!");
+        if (result.type === "error") {
+          throw new FormulaError(result.value);
+        }
+
+        return result;
+      }
+
+      function arithmeticValue(result) {
+        if (result.type === "number") return result.value;
+        if (result.type === "empty") return 0;
+        if (result.type === "error") {
+          throw new FormulaError(result.value);
+        }
+        throw new FormulaError("#VALUE!");
+      }
+
+      function evaluateNode(node) {
+        if (node.type === "number") {
+          return numberResult(node.value);
+        }
+
+        if (node.type === "ref") {
+          return getCellResult(node.ref);
+        }
+
+        if (node.type === "unary") {
+          const value = arithmeticValue(
+            evaluateNode(node.operand)
+          );
+          return numberResult(
+            node.operator === "-" ? -value : value
+          );
+        }
+
+        if (node.type === "binary") {
+          const left = arithmeticValue(evaluateNode(node.left));
+          const right = arithmeticValue(evaluateNode(node.right));
+
+          switch (node.operator) {
+            case "+": return numberResult(left + right);
+            case "-": return numberResult(left - right);
+            case "*": return numberResult(left * right);
+            case "/":
+              if (right === 0) {
+                throw new FormulaError("#DIV/0!");
+              }
+              return numberResult(left / right);
+          }
+        }
+
+        if (node.type === "sum") {
+          let total = 0;
+
+          for (const ref of rangeCoordinates(
+            node.start,
+            node.end
+          )) {
+            const result = results.get(ref);
+            if (!result) throw new FormulaError("#CIRCULAR!");
+            if (result.type === "error") {
+              throw new FormulaError(result.value);
+            }
+            if (result.type === "number") {
+              total += result.value;
+            }
+            // Empty cells and text are ignored, as in spreadsheet SUM.
+          }
+
+          return numberResult(total);
+        }
+
+        throw new FormulaError("#ERROR!");
+      }
+
+      function evaluateCell(coord, parsed, parseErrors) {
+        const source = rawValues.get(coord).trim();
+
+        try {
+          if (parseErrors.has(coord)) {
+            throw new FormulaError(parseErrors.get(coord));
+          }
+
+          if (!source.startsWith("=")) {
+            if (source === "") return emptyResult();
+            if (NUMBER_PATTERN.test(source)) {
+              return numberResult(Number(source));
+            }
+            return textResult(source);
+          }
+
+          const ast = parsed.get(coord);
+          if (!ast) throw new FormulaError("#ERROR!");
+          return evaluateNode(ast);
+        } catch (error) {
+          return errorResult(
+            error instanceof FormulaError
+              ? error.code
+              : "#ERROR!"
+          );
+        }
+      }
+
+      function recalculate() {
+        const parsed = new Map();
+        const parseErrors = new Map();
+        const dependencies = new Map(
+          coordinates.map(coord => [coord, new Set()])
+        );
+        const dependents = new Map(
+          coordinates.map(coord => [coord, new Set()])
+        );
+
+        // Parse formulas and rebuild the dependency graph.
+        for (const coord of coordinates) {
+          const source = rawValues.get(coord).trim();
+          if (!source.startsWith("=")) continue;
+
+          try {
+            const ast = parseFormula(source);
+            parsed.set(coord, ast);
+            collectDependencies(ast, dependencies.get(coord));
+          } catch (error) {
+            parseErrors.set(
+              coord,
+              error instanceof FormulaError
+                ? error.code
+                : "#ERROR!"
+            );
+          }
+        }
+
+        for (const [coord, refs] of dependencies) {
+          for (const ref of refs) {
+            dependents.get(ref).add(coord);
+          }
+        }
+
+        // Topological sort ensures precedents are calculated first.
+        const indegree = new Map(
+          coordinates.map(coord => [
+            coord,
+            dependencies.get(coord).size
+          ])
+        );
+        const queue = coordinates.filter(
+          coord => indegree.get(coord) === 0
+        );
+        const order = [];
+
+        for (let index = 0; index < queue.length; index++) {
+          const coord = queue[index];
+          order.push(coord);
+
+          for (const dependent of dependents.get(coord)) {
+            indegree.set(
+              dependent,
+              indegree.get(dependent) - 1
+            );
+            if (indegree.get(dependent) === 0) {
+              queue.push(dependent);
+            }
+          }
+        }
+
+        results.clear();
+        for (const coord of order) {
+          results.set(
+            coord,
+            evaluateCell(coord, parsed, parseErrors)
+          );
+        }
+
+        // Anything left is part of, or depends on, a circular reference.
+        for (const coord of coordinates) {
+          if (!results.has(coord)) {
+            results.set(coord, errorResult("#CIRCULAR!"));
+          }
+        }
+
+        render();
+      }
+
+      function render() {
+        for (const coord of coordinates) {
+          const input = inputs.get(coord);
+          const result = results.get(coord);
+          const source = rawValues.get(coord);
+
+          if (editing !== coord) {
+            input.value = result ? result.display : source;
+          }
+
+          input.classList.toggle(
+            "error",
+            Boolean(result && result.type === "error")
+          );
+          input.title = source.startsWith("=") ? source : "";
+        }
+      }
+
+      function beginEdit(coord) {
+        editing = coord;
+        const input = inputs.get(coord);
+        input.value = rawValues.get(coord);
+        input.classList.remove("error");
+      }
+
+      function finishEdit(coord, revert = false) {
+        if (editing !== coord) return;
+
+        if (revert) {
+          editing = null;
+          render();
+          return;
+        }
+
+        const value = inputs.get(coord).value.trim();
+        editing = null;
+
+        if (rawValues.get(coord) !== value) {
+          rawValues.set(coord, value);
+          recalculate();
+        } else {
+          render();
+        }
+      }
+
+      recalculate();
+    })();
+  </script>
+</body>
+</html>

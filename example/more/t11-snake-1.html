@@ -1,0 +1,286 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Snake</title>
+  <style>
+    body {
+      margin: 0;
+      min-height: 100vh;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      gap: 12px;
+      background: #17202a;
+      color: #ecf0f1;
+      font-family: system-ui, sans-serif;
+    }
+
+    h1 {
+      margin: 0;
+    }
+
+    #score {
+      font-size: 1.25rem;
+      font-weight: bold;
+    }
+
+    canvas {
+      max-width: 90vw;
+      height: auto;
+      background: #202b33;
+      border: 3px solid #566573;
+      border-radius: 6px;
+    }
+
+    button {
+      padding: 10px 20px;
+      border: 0;
+      border-radius: 6px;
+      background: #2ecc71;
+      color: #102015;
+      font-size: 1rem;
+      font-weight: bold;
+      cursor: pointer;
+    }
+
+    button:hover {
+      background: #58d68d;
+    }
+
+    #message {
+      min-height: 1.5em;
+      margin: 0;
+      text-align: center;
+    }
+
+    .help {
+      margin: 0;
+      color: #aeb6bf;
+      font-size: 0.9rem;
+    }
+  </style>
+</head>
+<body>
+  <h1>Snake</h1>
+  <div id="score">Score: 0</div>
+  <canvas
+    id="game"
+    width="400"
+    height="400"
+    aria-label="Snake game canvas"
+  ></canvas>
+  <button id="restart" type="button">Restart Game</button>
+  <p id="message" aria-live="polite"></p>
+  <p class="help">Use the arrow keys to move.</p>
+
+  <script>
+    const canvas = document.getElementById("game");
+    const ctx = canvas.getContext("2d");
+    const scoreDisplay = document.getElementById("score");
+    const message = document.getElementById("message");
+    const restartButton = document.getElementById("restart");
+
+    const CELL_SIZE = 20;
+    const CELL_COUNT = canvas.width / CELL_SIZE;
+    const GAME_SPEED = 110;
+
+    let snake;
+    let food;
+    let direction;
+    let inputQueue;
+    let score;
+    let gameOver;
+    let won;
+    let timer;
+
+    function randomFood() {
+      const available = [];
+
+      for (let y = 0; y < CELL_COUNT; y++) {
+        for (let x = 0; x < CELL_COUNT; x++) {
+          if (!snake.some(segment => segment.x === x && segment.y === y)) {
+            available.push({ x, y });
+          }
+        }
+      }
+
+      if (available.length === 0) return null;
+      return available[Math.floor(Math.random() * available.length)];
+    }
+
+    function draw() {
+      ctx.fillStyle = "#202b33";
+      ctx.fillRect(0, 0, canvas.width, canvas.height);
+
+      // Draw food.
+      if (food) {
+        ctx.fillStyle = "#e74c3c";
+        ctx.beginPath();
+        ctx.arc(
+          food.x * CELL_SIZE + CELL_SIZE / 2,
+          food.y * CELL_SIZE + CELL_SIZE / 2,
+          CELL_SIZE / 2 - 2,
+          0,
+          Math.PI * 2
+        );
+        ctx.fill();
+      }
+
+      // Draw snake.
+      snake.forEach((segment, index) => {
+        ctx.fillStyle = index === 0 ? "#58d68d" : "#2ecc71";
+        ctx.fillRect(
+          segment.x * CELL_SIZE + 1,
+          segment.y * CELL_SIZE + 1,
+          CELL_SIZE - 2,
+          CELL_SIZE - 2
+        );
+      });
+
+      if (gameOver) {
+        ctx.fillStyle = "rgba(0, 0, 0, 0.7)";
+        ctx.fillRect(0, 0, canvas.width, canvas.height);
+
+        ctx.fillStyle = "#ffffff";
+        ctx.textAlign = "center";
+        ctx.font = "bold 36px system-ui";
+        ctx.fillText(
+          won ? "You Win!" : "Game Over",
+          canvas.width / 2,
+          canvas.height / 2 - 10
+        );
+
+        ctx.font = "20px system-ui";
+        ctx.fillText(
+          `Score: ${score}`,
+          canvas.width / 2,
+          canvas.height / 2 + 30
+        );
+      }
+    }
+
+    function endGame(playerWon = false) {
+      gameOver = true;
+      won = playerWon;
+      clearInterval(timer);
+
+      message.textContent = playerWon
+        ? "You filled the board! Press Restart to play again."
+        : `Game over! Final score: ${score}. Press Restart to play again.`;
+
+      draw();
+    }
+
+    function update() {
+      if (gameOver) return;
+
+      if (inputQueue.length > 0) {
+        direction = inputQueue.shift();
+      }
+
+      const head = {
+        x: snake[0].x + direction.x,
+        y: snake[0].y + direction.y
+      };
+
+      const hitWall =
+        head.x < 0 ||
+        head.x >= CELL_COUNT ||
+        head.y < 0 ||
+        head.y >= CELL_COUNT;
+
+      if (hitWall) {
+        endGame();
+        return;
+      }
+
+      const eating = food && head.x === food.x && head.y === food.y;
+
+      // The tail moves away on non-eating turns, so entering its cell is safe.
+      const segmentsToCheck = eating ? snake.length : snake.length - 1;
+      for (let i = 0; i < segmentsToCheck; i++) {
+        if (snake[i].x === head.x && snake[i].y === head.y) {
+          endGame();
+          return;
+        }
+      }
+
+      snake.unshift(head);
+
+      if (eating) {
+        score++;
+        scoreDisplay.textContent = `Score: ${score}`;
+        food = randomFood();
+
+        if (!food) {
+          endGame(true);
+          return;
+        }
+      } else {
+        snake.pop();
+      }
+
+      draw();
+    }
+
+    function restartGame() {
+      clearInterval(timer);
+
+      snake = [
+        { x: 8, y: 10 },
+        { x: 7, y: 10 },
+        { x: 6, y: 10 }
+      ];
+      direction = { x: 1, y: 0 };
+      inputQueue = [];
+      score = 0;
+      gameOver = false;
+      won = false;
+
+      scoreDisplay.textContent = "Score: 0";
+      message.textContent = "";
+      food = randomFood();
+
+      draw();
+      timer = setInterval(update, GAME_SPEED);
+    }
+
+    document.addEventListener("keydown", event => {
+      const directions = {
+        ArrowUp: { x: 0, y: -1 },
+        ArrowDown: { x: 0, y: 1 },
+        ArrowLeft: { x: -1, y: 0 },
+        ArrowRight: { x: 1, y: 0 }
+      };
+
+      const newDirection = directions[event.key];
+      if (!newDirection) return;
+
+      event.preventDefault();
+      if (gameOver) return;
+
+      const lastDirection = inputQueue.length
+        ? inputQueue[inputQueue.length - 1]
+        : direction;
+
+      const isReverse =
+        newDirection.x === -lastDirection.x &&
+        newDirection.y === -lastDirection.y;
+
+      const isSame =
+        newDirection.x === lastDirection.x &&
+        newDirection.y === lastDirection.y;
+
+      if (!isReverse && !isSame && inputQueue.length < 2) {
+        inputQueue.push(newDirection);
+      }
+    });
+
+    restartButton.addEventListener("click", restartGame);
+    restartGame();
+  </script>
+</body>
+</html>

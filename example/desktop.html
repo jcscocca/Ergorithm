@@ -1,0 +1,2357 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>RetroDesk 95</title>
+<style>
+  :root {
+    --silver: #c0c0c0;
+    --dark: #404040;
+    --navy: #000080;
+    --desktop: #008080;
+  }
+
+  * { box-sizing: border-box; }
+  [hidden] { display: none !important; }
+
+  html, body {
+    width: 100%;
+    height: 100%;
+    margin: 0;
+    overflow: hidden;
+  }
+
+  body {
+    font-family: Tahoma, "MS Sans Serif", Geneva, sans-serif;
+    font-size: 12px;
+    color: #000;
+    background: var(--desktop);
+  }
+
+  button, input, textarea { font: inherit; }
+  button { color: #000; }
+
+  #desktop {
+    position: fixed;
+    inset: 0 0 40px;
+    overflow: hidden;
+    background:
+      radial-gradient(circle at 20% 20%, rgba(255,255,255,.035) 0 1px, transparent 2px),
+      var(--desktop);
+    background-size: 8px 8px;
+  }
+
+  .desktop-icons {
+    position: absolute;
+    top: 10px;
+    left: 10px;
+    display: flex;
+    flex-direction: column;
+    flex-wrap: wrap;
+    gap: 9px;
+    max-height: calc(100% - 20px);
+    z-index: 1;
+  }
+
+  .desktop-icon {
+    width: 82px;
+    min-height: 72px;
+    padding: 5px 2px;
+    border: 1px solid transparent;
+    background: transparent;
+    color: white;
+    text-shadow: 1px 1px #000;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 4px;
+    cursor: default;
+  }
+
+  .desktop-icon .icon {
+    font-size: 31px;
+    line-height: 34px;
+    text-shadow: none;
+  }
+
+  .desktop-icon:focus,
+  .desktop-icon.selected {
+    outline: none;
+    background: rgba(0, 0, 128, .45);
+    border: 1px dotted #fff;
+  }
+
+  /* Windows */
+  .window {
+    position: absolute;
+    display: flex;
+    flex-direction: column;
+    min-width: 260px;
+    min-height: 170px;
+    padding: 3px;
+    background: var(--silver);
+    border: 2px solid;
+    border-color: #dfdfdf #000 #000 #dfdfdf;
+    box-shadow:
+      inset 1px 1px #fff,
+      inset -1px -1px #808080,
+      5px 5px 0 rgba(0,0,0,.25);
+  }
+
+  .window.maximized {
+    left: 0 !important;
+    top: 0 !important;
+    width: 100% !important;
+    height: 100% !important;
+  }
+
+  .title-bar {
+    height: 26px;
+    flex: 0 0 26px;
+    display: flex;
+    align-items: center;
+    gap: 4px;
+    padding: 2px 3px;
+    margin-bottom: 3px;
+    color: #fff;
+    background: linear-gradient(90deg, #000080, #1084d0);
+    user-select: none;
+    touch-action: none;
+  }
+
+  .window:not(.focused) .title-bar {
+    background: linear-gradient(90deg, #707070, #b0b0b0);
+  }
+
+  .title-text {
+    flex: 1;
+    min-width: 0;
+    display: flex;
+    align-items: center;
+    gap: 5px;
+    font-weight: bold;
+  }
+
+  .title-label {
+    overflow: hidden;
+    white-space: nowrap;
+    text-overflow: ellipsis;
+  }
+
+  .window-controls {
+    display: flex;
+    gap: 2px;
+    flex-shrink: 0;
+  }
+
+  .window-controls button {
+    width: 22px;
+    height: 20px;
+    padding: 0;
+    line-height: 15px;
+    font-weight: bold;
+    background: var(--silver);
+    border: 2px solid;
+    border-color: #fff #404040 #404040 #fff;
+    cursor: default;
+  }
+
+  .window-controls button:active {
+    border-color: #404040 #fff #fff #404040;
+  }
+
+  .window-body {
+    position: relative;
+    flex: 1;
+    min-height: 0;
+    overflow: hidden;
+    background: var(--silver);
+  }
+
+  .resize-handle {
+    position: absolute;
+    right: 1px;
+    bottom: 1px;
+    width: 18px;
+    height: 18px;
+    z-index: 5;
+    cursor: nwse-resize;
+    touch-action: none;
+    background: linear-gradient(
+      135deg,
+      transparent 45%,
+      #808080 45% 53%,
+      transparent 53% 65%,
+      #fff 65% 73%,
+      transparent 73%
+    );
+  }
+
+  .window.maximized .resize-handle { display: none; }
+
+  /* Taskbar and Start menu */
+  #taskbar {
+    position: fixed;
+    inset: auto 0 0;
+    height: 40px;
+    display: flex;
+    align-items: center;
+    gap: 5px;
+    padding: 4px;
+    background: var(--silver);
+    border-top: 2px solid #fff;
+    box-shadow: 0 -1px #808080;
+    z-index: 100000;
+  }
+
+  #startButton {
+    height: 30px;
+    display: flex;
+    align-items: center;
+    gap: 5px;
+    padding: 2px 9px 2px 6px;
+    font-weight: bold;
+    background: var(--silver);
+    border: 2px solid;
+    border-color: #fff #404040 #404040 #fff;
+    flex-shrink: 0;
+  }
+
+  #startButton.active,
+  #startButton:active {
+    border-color: #404040 #fff #fff #404040;
+    background: #b0b0b0;
+  }
+
+  .start-logo {
+    font-size: 21px;
+    line-height: 18px;
+    color: #000080;
+  }
+
+  #taskButtons {
+    flex: 1;
+    min-width: 0;
+    display: flex;
+    gap: 4px;
+    overflow: hidden;
+  }
+
+  .task-button {
+    width: 155px;
+    min-width: 45px;
+    height: 29px;
+    padding: 3px 7px;
+    overflow: hidden;
+    white-space: nowrap;
+    text-overflow: ellipsis;
+    text-align: left;
+    background: var(--silver);
+    border: 2px solid;
+    border-color: #fff #404040 #404040 #fff;
+  }
+
+  .task-button.active {
+    font-weight: bold;
+    background: #dedede;
+    border-color: #404040 #fff #fff #404040;
+  }
+
+  #clock {
+    min-width: 76px;
+    height: 29px;
+    display: grid;
+    place-items: center;
+    padding: 0 7px;
+    border: 2px solid;
+    border-color: #808080 #fff #fff #808080;
+    white-space: nowrap;
+    flex-shrink: 0;
+  }
+
+  .start-menu {
+    position: fixed;
+    left: 4px;
+    bottom: 42px;
+    width: 310px;
+    max-width: calc(100vw - 8px);
+    padding: 3px;
+    flex-direction: column;
+    background: var(--silver);
+    border: 2px solid;
+    border-color: #dfdfdf #000 #000 #dfdfdf;
+    box-shadow: inset 1px 1px #fff, 4px 4px 0 rgba(0,0,0,.3);
+    z-index: 100001;
+  }
+
+  .start-menu:not([hidden]) { display: flex; }
+
+  .start-header {
+    padding: 13px;
+    color: white;
+    background: linear-gradient(90deg, #000080, #1084d0);
+    font-size: 20px;
+    font-weight: bold;
+  }
+
+  .start-header small {
+    display: block;
+    margin-top: 3px;
+    font-size: 11px;
+    font-weight: normal;
+  }
+
+  .start-items { padding: 4px 0; }
+
+  .start-items button {
+    width: 100%;
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    padding: 9px 12px;
+    text-align: left;
+    background: transparent;
+    border: 0;
+    font-size: 13px;
+  }
+
+  .start-items button:hover,
+  .start-items button:focus {
+    color: white;
+    background: #000080;
+    outline: none;
+  }
+
+  .start-items .menu-icon {
+    width: 27px;
+    font-size: 22px;
+    text-align: center;
+  }
+
+  .start-separator {
+    height: 2px;
+    margin: 3px 5px;
+    border-top: 1px solid #808080;
+    border-bottom: 1px solid #fff;
+  }
+
+  /* Shared app controls */
+  .retro-btn {
+    min-height: 25px;
+    padding: 3px 8px;
+    background: var(--silver);
+    border: 2px solid;
+    border-color: #fff #404040 #404040 #fff;
+    cursor: default;
+  }
+
+  .retro-btn:active,
+  .retro-btn.active {
+    background: #aaa;
+    border-color: #404040 #fff #fff #404040;
+  }
+
+  .retro-btn:focus-visible {
+    outline: 1px dotted #000;
+    outline-offset: -5px;
+  }
+
+  .app-toolbar {
+    display: flex;
+    align-items: center;
+    align-content: flex-start;
+    flex-wrap: wrap;
+    gap: 5px;
+    padding: 5px;
+    background: var(--silver);
+    border-bottom: 1px solid #808080;
+    flex-shrink: 0;
+  }
+
+  .status-bar {
+    padding: 4px 6px;
+    border-top: 1px solid #808080;
+    background: var(--silver);
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    flex-shrink: 0;
+  }
+
+  /* Paint */
+  .paint-app {
+    height: 100%;
+    display: flex;
+    flex-direction: column;
+  }
+
+  .paint-stage {
+    flex: 1;
+    min-height: 0;
+    overflow: auto;
+    padding: 9px;
+    background: #808080;
+    border: 2px solid;
+    border-color: #404040 #fff #fff #404040;
+  }
+
+  .paint-canvas {
+    display: block;
+    background: white;
+    box-shadow: 2px 2px 0 rgba(0,0,0,.35);
+    cursor: crosshair;
+    touch-action: none;
+  }
+
+  .paint-color {
+    width: 34px;
+    height: 27px;
+    padding: 1px;
+    border: 2px solid;
+    border-color: #404040 #fff #fff #404040;
+    background: var(--silver);
+  }
+
+  .paint-size { width: 90px; }
+
+  /* Minesweeper */
+  .mines-app {
+    height: 100%;
+    overflow: auto;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 8px;
+    padding: 9px;
+  }
+
+  .mines-panel {
+    width: 100%;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 6px;
+    padding: 6px;
+    border: 2px solid;
+    border-color: #808080 #fff #fff #808080;
+  }
+
+  .led {
+    min-width: 48px;
+    padding: 2px 4px;
+    color: #ff3030;
+    background: #190000;
+    font: bold 19px "Courier New", monospace;
+    text-align: center;
+    letter-spacing: 2px;
+  }
+
+  .mines-grid {
+    display: grid;
+    grid-template-columns: repeat(9, 28px);
+    grid-auto-rows: 28px;
+    gap: 0;
+    padding: 5px;
+    background: #bdbdbd;
+    border: 3px solid;
+    border-color: #808080 #fff #fff #808080;
+  }
+
+  .mine-cell {
+    width: 28px;
+    height: 28px;
+    padding: 0;
+    display: grid;
+    place-items: center;
+    background: #c0c0c0;
+    border: 3px solid;
+    border-color: #fff #707070 #707070 #fff;
+    font: bold 16px/1 Arial, sans-serif;
+  }
+
+  .mine-cell.revealed {
+    background: #bdbdbd;
+    border: 1px solid #888;
+    cursor: default;
+  }
+
+  .mine-cell.mine { color: #000; background: #e08080; }
+  .mine-cell.flagged { color: #d00000; }
+  .n1 { color: #0000ff; }
+  .n2 { color: #008000; }
+  .n3 { color: #ff0000; }
+  .n4 { color: #000080; }
+  .n5 { color: #800000; }
+  .n6 { color: #008080; }
+  .n7 { color: #000; }
+  .n8 { color: #606060; }
+
+  .mines-status {
+    min-height: 30px;
+    text-align: center;
+    line-height: 1.4;
+  }
+
+  /* Text editor */
+  .editor-app {
+    height: 100%;
+    display: flex;
+    flex-direction: column;
+  }
+
+  .editor-text {
+    flex: 1;
+    min-height: 0;
+    width: 100%;
+    resize: none;
+    padding: 7px;
+    border: 2px solid;
+    border-color: #404040 #fff #fff #404040;
+    outline: none;
+    background: #fff;
+    color: #000;
+    font: 14px/1.45 "Courier New", monospace;
+    white-space: pre;
+  }
+
+  /* Calculator */
+  .calc-app {
+    height: 100%;
+    display: flex;
+    flex-direction: column;
+    gap: 9px;
+    padding: 11px;
+    overflow: auto;
+  }
+
+  .calc-display {
+    width: 100%;
+    height: 45px;
+    padding: 5px 8px;
+    border: 2px solid;
+    border-color: #404040 #fff #fff #404040;
+    background: #efffdc;
+    font: 24px/32px "Courier New", monospace;
+    text-align: right;
+    outline: none;
+  }
+
+  .calc-grid {
+    display: grid;
+    grid-template-columns: repeat(4, 1fr);
+    gap: 7px;
+  }
+
+  .calc-grid button {
+    height: 40px;
+    padding: 2px;
+    background: var(--silver);
+    border: 2px solid;
+    border-color: #fff #404040 #404040 #fff;
+    font-weight: bold;
+    font-size: 15px;
+  }
+
+  .calc-grid button:active {
+    border-color: #404040 #fff #fff #404040;
+    background: #aaa;
+  }
+
+  .calc-grid .equals { grid-column: span 3; }
+  .calc-help { color: #404040; text-align: center; }
+
+  /* Terminal */
+  .terminal-app {
+    height: 100%;
+    display: flex;
+    flex-direction: column;
+    padding: 7px;
+    color: #b8ffb8;
+    background: #050a05;
+    font: 13px/1.4 "Courier New", monospace;
+  }
+
+  .terminal-output {
+    flex: 1;
+    min-height: 0;
+    overflow: auto;
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
+    user-text: auto;
+  }
+
+  .terminal-line:empty::before {
+    content: " ";
+    white-space: pre;
+  }
+
+  .terminal-input {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    padding-top: 5px;
+  }
+
+  .terminal-prompt {
+    color: #70c8ff;
+    white-space: nowrap;
+  }
+
+  .terminal-input input {
+    flex: 1;
+    min-width: 30px;
+    padding: 0;
+    border: 0;
+    outline: 0;
+    color: #b8ffb8;
+    background: transparent;
+    caret-color: #b8ffb8;
+    font: inherit;
+  }
+
+  /* About */
+  .about-app {
+    height: 100%;
+    overflow: auto;
+    padding: 18px;
+    background: #c0c0c0;
+    line-height: 1.5;
+  }
+
+  .about-app h1 {
+    margin: 0 0 4px;
+    color: #000080;
+    font-size: 25px;
+  }
+
+  .about-app h2 {
+    margin: 16px 0 5px;
+    font-size: 15px;
+  }
+
+  .about-app p { margin: 7px 0; }
+
+  .about-app code {
+    padding: 1px 4px;
+    background: #fff;
+    border: 1px solid #808080;
+    font-family: "Courier New", monospace;
+  }
+
+  .about-app .about-buttons {
+    display: flex;
+    gap: 7px;
+    margin-top: 15px;
+  }
+
+  @media (max-width: 600px) {
+    .task-button { width: 90px; }
+    #clock { min-width: 65px; padding: 0 4px; }
+    .desktop-icon { width: 72px; }
+    .terminal-prompt { max-width: 42vw; overflow: hidden; text-overflow: ellipsis; }
+  }
+</style>
+</head>
+<body>
+  <main id="desktop" aria-label="RetroDesk desktop">
+    <div class="desktop-icons">
+      <button class="desktop-icon" data-app="paint" title="Double-click to open Paint">
+        <span class="icon">🎨</span><span>Paint</span>
+      </button>
+      <button class="desktop-icon" data-app="mines" title="Double-click to open Minesweeper">
+        <span class="icon">💣</span><span>Minesweeper</span>
+      </button>
+      <button class="desktop-icon" data-app="editor" title="Double-click to open Text Editor">
+        <span class="icon">📝</span><span>Text Editor</span>
+      </button>
+      <button class="desktop-icon" data-app="calculator" title="Double-click to open Calculator">
+        <span class="icon">🧮</span><span>Calculator</span>
+      </button>
+      <button class="desktop-icon" data-app="terminal" title="Double-click to open Terminal">
+        <span class="icon">💻</span><span>Terminal</span>
+      </button>
+    </div>
+  </main>
+
+  <section id="startMenu" class="start-menu" hidden aria-label="Start menu">
+    <div class="start-header">
+      RetroDesk 95
+      <small>A tiny browser operating system</small>
+    </div>
+    <div class="start-items">
+      <button data-app="paint"><span class="menu-icon">🎨</span>Paint</button>
+      <button data-app="mines"><span class="menu-icon">💣</span>Minesweeper</button>
+      <button data-app="editor"><span class="menu-icon">📝</span>Text Editor</button>
+      <button data-app="calculator"><span class="menu-icon">🧮</span>Calculator</button>
+      <button data-app="terminal"><span class="menu-icon">💻</span>Terminal</button>
+      <div class="start-separator"></div>
+      <button data-action="about"><span class="menu-icon">ℹ️</span>About RetroDesk</button>
+      <button data-action="restart"><span class="menu-icon">🔄</span>Restart…</button>
+    </div>
+  </section>
+
+  <footer id="taskbar">
+    <button id="startButton" aria-haspopup="true" aria-expanded="false">
+      <span class="start-logo">⊞</span>Start
+    </button>
+    <div id="taskButtons"></div>
+    <div id="clock" title=""></div>
+  </footer>
+
+<script>
+"use strict";
+
+const desktop = document.getElementById("desktop");
+const taskButtons = document.getElementById("taskButtons");
+const startMenu = document.getElementById("startMenu");
+const startButton = document.getElementById("startButton");
+const clock = document.getElementById("clock");
+
+const windows = new Map();
+let windowSerial = 0;
+let zCounter = 10;
+let openOffset = 0;
+
+const APPS = {
+  paint: {
+    title: "Paint",
+    icon: "🎨",
+    width: 850,
+    height: 610,
+    render: renderPaint
+  },
+  mines: {
+    title: "Minesweeper",
+    icon: "💣",
+    width: 350,
+    height: 485,
+    render: renderMinesweeper
+  },
+  editor: {
+    title: "Text Editor",
+    icon: "📝",
+    width: 660,
+    height: 500,
+    render: renderEditor
+  },
+  calculator: {
+    title: "Calculator",
+    icon: "🧮",
+    width: 310,
+    height: 420,
+    render: renderCalculator
+  },
+  terminal: {
+    title: "Terminal",
+    icon: "💻",
+    width: 690,
+    height: 440,
+    render: renderTerminal
+  },
+  about: {
+    title: "About RetroDesk",
+    icon: "ℹ️",
+    width: 540,
+    height: 440,
+    render: renderAbout
+  }
+};
+
+/* ------------------------------ Window manager ------------------------------ */
+
+function openApp(appId, options = {}) {
+  const app = APPS[appId];
+  if (!app) return null;
+
+  const id = `window-${++windowSerial}`;
+  const width = Math.min(app.width, Math.max(280, desktop.clientWidth - 12));
+  const height = Math.min(app.height, Math.max(190, desktop.clientHeight - 12));
+  const cascade = (openOffset++ % 7) * 25;
+  const left = Math.max(0, Math.min(35 + cascade, desktop.clientWidth - width - 4));
+  const top = Math.max(0, Math.min(25 + cascade, desktop.clientHeight - height - 4));
+
+  const win = document.createElement("section");
+  win.className = "window";
+  win.style.width = `${width}px`;
+  win.style.height = `${height}px`;
+  win.style.left = `${left}px`;
+  win.style.top = `${top}px`;
+  win.setAttribute("role", "dialog");
+  win.setAttribute("aria-label", app.title);
+
+  win.innerHTML = `
+    <div class="title-bar">
+      <div class="title-text">
+        <span>${app.icon}</span>
+        <span class="title-label">${app.title}</span>
+      </div>
+      <div class="window-controls">
+        <button data-action="minimize" title="Minimize" aria-label="Minimize">_</button>
+        <button data-action="maximize" title="Maximize" aria-label="Maximize">□</button>
+        <button data-action="close" title="Close" aria-label="Close">×</button>
+      </div>
+    </div>
+    <div class="window-body"></div>
+    <div class="resize-handle" title="Drag to resize"></div>
+  `;
+
+  const taskButton = document.createElement("button");
+  taskButton.className = "task-button";
+  taskButton.textContent = `${app.icon} ${app.title}`;
+
+  desktop.appendChild(win);
+  taskButtons.appendChild(taskButton);
+
+  const instance = {
+    id,
+    appId,
+    app,
+    el: win,
+    body: win.querySelector(".window-body"),
+    taskButton,
+    minimized: false,
+    maximized: false,
+    closed: false,
+    cleanup: null,
+    api: null
+  };
+
+  windows.set(id, instance);
+
+  instance.setTitle = title => {
+    win.querySelector(".title-label").textContent = title;
+    taskButton.textContent = `${app.icon} ${title}`;
+    win.setAttribute("aria-label", title);
+  };
+
+  instance.minimize = () => {
+    instance.minimized = true;
+    win.style.display = "none";
+    win.classList.remove("focused");
+    taskButton.classList.remove("active");
+    focusTopWindow();
+  };
+
+  instance.close = () => {
+    if (instance.closed) return;
+    instance.closed = true;
+    if (typeof instance.cleanup === "function") instance.cleanup();
+    windows.delete(id);
+    win.remove();
+    taskButton.remove();
+    focusTopWindow();
+  };
+
+  instance.toggleMaximize = () => {
+    const maxButton = win.querySelector('[data-action="maximize"]');
+
+    if (instance.maximized) {
+      win.classList.remove("maximized");
+      Object.assign(win.style, instance.restoreBounds);
+      instance.maximized = false;
+      maxButton.textContent = "□";
+      maxButton.title = "Maximize";
+    } else {
+      instance.restoreBounds = {
+        left: win.style.left,
+        top: win.style.top,
+        width: win.style.width,
+        height: win.style.height
+      };
+      win.classList.add("maximized");
+      instance.maximized = true;
+      maxButton.textContent = "❐";
+      maxButton.title = "Restore";
+    }
+    focusWindow(id);
+  };
+
+  taskButton.addEventListener("click", () => {
+    if (instance.minimized) {
+      focusWindow(id);
+    } else if (win.classList.contains("focused")) {
+      instance.minimize();
+    } else {
+      focusWindow(id);
+    }
+  });
+
+  setupWindowInteractions(instance);
+  instance.api = app.render(instance.body, instance, options) || {};
+  focusWindow(id);
+  return instance;
+}
+
+function setupWindowInteractions(instance) {
+  const { id, el: win } = instance;
+  const titleBar = win.querySelector(".title-bar");
+  const resizer = win.querySelector(".resize-handle");
+
+  win.addEventListener("pointerdown", () => {
+    if (!win.classList.contains("focused")) focusWindow(id);
+  });
+
+  win.querySelector('[data-action="minimize"]').addEventListener("click", instance.minimize);
+  win.querySelector('[data-action="maximize"]').addEventListener("click", instance.toggleMaximize);
+  win.querySelector('[data-action="close"]').addEventListener("click", instance.close);
+
+  titleBar.addEventListener("dblclick", event => {
+    if (!event.target.closest(".window-controls")) instance.toggleMaximize();
+  });
+
+  titleBar.addEventListener("pointerdown", event => {
+    if (
+      event.button !== 0 ||
+      event.target.closest(".window-controls") ||
+      instance.maximized
+    ) return;
+
+    event.preventDefault();
+    focusWindow(id);
+
+    const startX = event.clientX;
+    const startY = event.clientY;
+    const startLeft = win.offsetLeft;
+    const startTop = win.offsetTop;
+
+    titleBar.setPointerCapture(event.pointerId);
+
+    const move = moveEvent => {
+      const maxLeft = Math.max(0, desktop.clientWidth - win.offsetWidth);
+      const maxTop = Math.max(0, desktop.clientHeight - win.offsetHeight);
+      const nextLeft = Math.max(0, Math.min(maxLeft, startLeft + moveEvent.clientX - startX));
+      const nextTop = Math.max(0, Math.min(maxTop, startTop + moveEvent.clientY - startY));
+      win.style.left = `${nextLeft}px`;
+      win.style.top = `${nextTop}px`;
+    };
+
+    const up = () => {
+      titleBar.removeEventListener("pointermove", move);
+      titleBar.removeEventListener("pointerup", up);
+      titleBar.removeEventListener("pointercancel", up);
+    };
+
+    titleBar.addEventListener("pointermove", move);
+    titleBar.addEventListener("pointerup", up);
+    titleBar.addEventListener("pointercancel", up);
+  });
+
+  resizer.addEventListener("pointerdown", event => {
+    if (event.button !== 0 || instance.maximized) return;
+
+    event.preventDefault();
+    event.stopPropagation();
+    focusWindow(id);
+
+    const startX = event.clientX;
+    const startY = event.clientY;
+    const startWidth = win.offsetWidth;
+    const startHeight = win.offsetHeight;
+
+    resizer.setPointerCapture(event.pointerId);
+
+    const move = moveEvent => {
+      const maxWidth = desktop.clientWidth - win.offsetLeft;
+      const maxHeight = desktop.clientHeight - win.offsetTop;
+      const width = Math.max(260, Math.min(maxWidth, startWidth + moveEvent.clientX - startX));
+      const height = Math.max(170, Math.min(maxHeight, startHeight + moveEvent.clientY - startY));
+      win.style.width = `${width}px`;
+      win.style.height = `${height}px`;
+    };
+
+    const up = () => {
+      resizer.removeEventListener("pointermove", move);
+      resizer.removeEventListener("pointerup", up);
+      resizer.removeEventListener("pointercancel", up);
+    };
+
+    resizer.addEventListener("pointermove", move);
+    resizer.addEventListener("pointerup", up);
+    resizer.addEventListener("pointercancel", up);
+  });
+}
+
+function focusWindow(id) {
+  const instance = windows.get(id);
+  if (!instance || instance.closed) return;
+
+  if (instance.minimized) {
+    instance.minimized = false;
+    instance.el.style.display = "flex";
+  }
+
+  for (const item of windows.values()) {
+    item.el.classList.remove("focused");
+    item.taskButton.classList.remove("active");
+  }
+
+  instance.el.classList.add("focused");
+  instance.el.style.zIndex = ++zCounter;
+  instance.taskButton.classList.add("active");
+}
+
+function focusTopWindow() {
+  const available = [...windows.values()].filter(item => !item.minimized);
+  if (!available.length) return;
+
+  available.sort((a, b) =>
+    (Number(b.el.style.zIndex) || 0) - (Number(a.el.style.zIndex) || 0)
+  );
+  focusWindow(available[0].id);
+}
+
+/* ------------------------- Persistent terminal file system ------------------------- */
+
+const FS_KEY = "retrodesk95-filesystem-v1";
+
+function createDefaultFS() {
+  return {
+    type: "dir",
+    children: {
+      home: {
+        type: "dir",
+        children: {
+          user: {
+            type: "dir",
+            children: {
+              Desktop: { type: "dir", children: {} },
+              Documents: {
+                type: "dir",
+                children: {
+                  "welcome.txt": {
+                    type: "file",
+                    content:
+                      "Welcome to RetroDesk!\n\n" +
+                      "This file lives in the shared persistent file system.\n" +
+                      "Edit it here, then open it from the terminal with:\n\n" +
+                      "  cat Documents/welcome.txt\n"
+                  },
+                  "ideas.txt": {
+                    type: "file",
+                    content:
+                      "Things to try:\n" +
+                      "- Draw something in Paint\n" +
+                      "- Clear a Minesweeper board\n" +
+                      "- Create a file from the terminal\n"
+                  }
+                }
+              },
+              Pictures: { type: "dir", children: {} },
+              "readme.txt": {
+                type: "file",
+                content:
+                  "RETRODESK 95\n" +
+                  "============\n\n" +
+                  "Terminal commands: help, ls, cd, pwd, cat, echo, write,\n" +
+                  "touch, mkdir, rm, edit, open, apps, clear, date, history.\n\n" +
+                  "Examples:\n" +
+                  "  ls Documents\n" +
+                  "  echo hello > hello.txt\n" +
+                  "  cat hello.txt\n" +
+                  "  edit Documents/welcome.txt\n" +
+                  "  open paint\n\n" +
+                  "Files are saved in localStorage.\n"
+              }
+            }
+          }
+        }
+      },
+      "about.txt": {
+        type: "file",
+        content: "RetroDesk 95 - a self-contained HTML desktop.\n"
+      }
+    }
+  };
+}
+
+function loadFS() {
+  try {
+    const saved = JSON.parse(localStorage.getItem(FS_KEY));
+    if (saved && saved.type === "dir" && saved.children) return saved;
+  } catch (_) {}
+  return createDefaultFS();
+}
+
+let fileSystem = loadFS();
+
+function persistFS() {
+  try {
+    localStorage.setItem(FS_KEY, JSON.stringify(fileSystem));
+  } catch (_) {}
+}
+
+function normalizePath(path, cwd = "/home/user") {
+  let value = String(path || ".").trim();
+
+  if (value === "~") value = "/home/user";
+  else if (value.startsWith("~/")) value = `/home/user/${value.slice(2)}`;
+
+  if (!value.startsWith("/")) {
+    value = `${cwd.replace(/\/+$/, "")}/${value}`;
+  }
+
+  const parts = [];
+  for (const part of value.split("/")) {
+    if (!part || part === ".") continue;
+    if (part === "..") parts.pop();
+    else parts.push(part);
+  }
+  return `/${parts.join("/")}`;
+}
+
+function getNode(path) {
+  if (path === "/") return fileSystem;
+  let node = fileSystem;
+
+  for (const part of path.split("/").filter(Boolean)) {
+    if (node.type !== "dir" || !node.children[part]) return null;
+    node = node.children[part];
+  }
+  return node;
+}
+
+function parentPath(path) {
+  if (path === "/") return "/";
+  const parts = path.split("/").filter(Boolean);
+  parts.pop();
+  return `/${parts.join("/")}`;
+}
+
+function baseName(path) {
+  if (path === "/") return "/";
+  const parts = path.split("/").filter(Boolean);
+  return parts[parts.length - 1];
+}
+
+function storeFile(path, content, cwd = "/home/user") {
+  const fullPath = normalizePath(path, cwd);
+  if (fullPath === "/") return { error: "Cannot write to a directory." };
+
+  const parent = getNode(parentPath(fullPath));
+  const name = baseName(fullPath);
+
+  if (!parent || parent.type !== "dir") {
+    return { error: `Directory not found: ${parentPath(fullPath)}` };
+  }
+
+  const existing = parent.children[name];
+  if (existing && existing.type === "dir") {
+    return { error: `${fullPath} is a directory.` };
+  }
+
+  parent.children[name] = { type: "file", content: String(content) };
+  persistFS();
+  return { path: fullPath };
+}
+
+function tokenizeCommand(line) {
+  const tokens = [];
+  const regex = /"([^"]*)"|'([^']*)'|(\S+)/g;
+  let match;
+  while ((match = regex.exec(line))) {
+    tokens.push(match[1] ?? match[2] ?? match[3]);
+  }
+  return tokens;
+}
+
+/* ----------------------------------- Paint ----------------------------------- */
+
+function renderPaint(body, instance) {
+  body.innerHTML = `
+    <div class="paint-app">
+      <div class="app-toolbar">
+        <button class="retro-btn tool active" data-tool="brush">Brush</button>
+        <button class="retro-btn tool" data-tool="eraser">Eraser</button>
+        <button class="retro-btn tool" data-tool="line">Line</button>
+        <button class="retro-btn tool" data-tool="rectangle">Rectangle</button>
+        <input class="paint-color" type="color" value="#000000" title="Drawing color">
+        <label>Size <input class="paint-size" type="range" min="1" max="40" value="4"></label>
+        <span class="size-label">4px</span>
+        <button class="retro-btn undo">Undo</button>
+        <button class="retro-btn clear">Clear</button>
+        <button class="retro-btn save">Save PNG</button>
+      </div>
+      <div class="paint-stage">
+        <canvas class="paint-canvas" width="820" height="460"></canvas>
+      </div>
+      <div class="status-bar">Brush · 820 × 460 · Drag on the canvas to draw</div>
+    </div>
+  `;
+
+  const canvas = body.querySelector(".paint-canvas");
+  const ctx = canvas.getContext("2d", { willReadFrequently: true });
+  const colorInput = body.querySelector(".paint-color");
+  const sizeInput = body.querySelector(".paint-size");
+  const sizeLabel = body.querySelector(".size-label");
+  const status = body.querySelector(".status-bar");
+  const undoStack = [];
+
+  let tool = "brush";
+  let drawing = false;
+  let startPoint = null;
+  let lastPoint = null;
+  let beforeShape = null;
+
+  ctx.fillStyle = "#ffffff";
+  ctx.fillRect(0, 0, canvas.width, canvas.height);
+
+  function setStatus(text) {
+    status.textContent = text;
+  }
+
+  function pushUndo() {
+    if (undoStack.length >= 14) undoStack.shift();
+    undoStack.push(ctx.getImageData(0, 0, canvas.width, canvas.height));
+  }
+
+  function pointFromEvent(event) {
+    const rect = canvas.getBoundingClientRect();
+    return {
+      x: Math.max(0, Math.min(canvas.width, (event.clientX - rect.left) * canvas.width / rect.width)),
+      y: Math.max(0, Math.min(canvas.height, (event.clientY - rect.top) * canvas.height / rect.height))
+    };
+  }
+
+  function configureContext() {
+    ctx.strokeStyle = tool === "eraser" ? "#ffffff" : colorInput.value;
+    ctx.fillStyle = ctx.strokeStyle;
+    ctx.lineWidth = Number(sizeInput.value);
+    ctx.lineCap = "round";
+    ctx.lineJoin = "round";
+  }
+
+  function drawShape(a, b) {
+    configureContext();
+    if (tool === "line") {
+      ctx.beginPath();
+      ctx.moveTo(a.x, a.y);
+      ctx.lineTo(b.x, b.y);
+      ctx.stroke();
+    } else if (tool === "rectangle") {
+      ctx.strokeRect(a.x, a.y, b.x - a.x, b.y - a.y);
+    }
+  }
+
+  body.querySelectorAll(".tool").forEach(button => {
+    button.addEventListener("click", () => {
+      tool = button.dataset.tool;
+      body.querySelectorAll(".tool").forEach(item =>
+        item.classList.toggle("active", item === button)
+      );
+      setStatus(`${button.textContent} · ${canvas.width} × ${canvas.height}`);
+    });
+  });
+
+  sizeInput.addEventListener("input", () => {
+    sizeLabel.textContent = `${sizeInput.value}px`;
+  });
+
+  canvas.addEventListener("pointerdown", event => {
+    if (event.button !== 0) return;
+    event.preventDefault();
+    canvas.setPointerCapture(event.pointerId);
+
+    pushUndo();
+    drawing = true;
+    startPoint = pointFromEvent(event);
+    lastPoint = startPoint;
+    beforeShape = ctx.getImageData(0, 0, canvas.width, canvas.height);
+
+    if (tool === "brush" || tool === "eraser") {
+      configureContext();
+      ctx.beginPath();
+      ctx.arc(
+        startPoint.x,
+        startPoint.y,
+        Number(sizeInput.value) / 2,
+        0,
+        Math.PI * 2
+      );
+      ctx.fill();
+    }
+  });
+
+  canvas.addEventListener("pointermove", event => {
+    if (!drawing) return;
+    const point = pointFromEvent(event);
+
+    if (tool === "brush" || tool === "eraser") {
+      configureContext();
+      ctx.beginPath();
+      ctx.moveTo(lastPoint.x, lastPoint.y);
+      ctx.lineTo(point.x, point.y);
+      ctx.stroke();
+      lastPoint = point;
+    } else {
+      ctx.putImageData(beforeShape, 0, 0);
+      drawShape(startPoint, point);
+    }
+  });
+
+  function finishDrawing(event) {
+    if (!drawing) return;
+    const point = pointFromEvent(event);
+
+    if (tool === "line" || tool === "rectangle") {
+      ctx.putImageData(beforeShape, 0, 0);
+      drawShape(startPoint, point);
+    }
+
+    drawing = false;
+    beforeShape = null;
+  }
+
+  canvas.addEventListener("pointerup", finishDrawing);
+  canvas.addEventListener("pointercancel", () => {
+    drawing = false;
+    beforeShape = null;
+  });
+
+  body.querySelector(".undo").addEventListener("click", () => {
+    if (!undoStack.length) {
+      setStatus("Nothing to undo");
+      return;
+    }
+    ctx.putImageData(undoStack.pop(), 0, 0);
+    setStatus("Undid the last action");
+  });
+
+  body.querySelector(".clear").addEventListener("click", () => {
+    pushUndo();
+    ctx.fillStyle = "#ffffff";
+    ctx.fillRect(0, 0, canvas.width, canvas.height);
+    setStatus("Canvas cleared");
+  });
+
+  body.querySelector(".save").addEventListener("click", () => {
+    const link = document.createElement("a");
+    link.download = `retodesk-painting-${Date.now()}.png`;
+    link.href = canvas.toDataURL("image/png");
+    link.click();
+    setStatus("PNG image exported");
+  });
+}
+
+/* -------------------------------- Minesweeper -------------------------------- */
+
+function renderMinesweeper(body, instance) {
+  const SIZE = 9;
+  const MINES = 10;
+
+  body.innerHTML = `
+    <div class="mines-app">
+      <div class="mines-panel">
+        <span class="led mine-count">010</span>
+        <button class="retro-btn new-game" title="New game">🙂</button>
+        <span class="led timer">000</span>
+      </div>
+      <div class="mines-grid"></div>
+      <button class="retro-btn flag-mode">🚩 Flag mode: Off</button>
+      <div class="mines-status"></div>
+    </div>
+  `;
+
+  const grid = body.querySelector(".mines-grid");
+  const countDisplay = body.querySelector(".mine-count");
+  const timeDisplay = body.querySelector(".timer");
+  const status = body.querySelector(".mines-status");
+  const newGameButton = body.querySelector(".new-game");
+  const flagButton = body.querySelector(".flag-mode");
+
+  let board = [];
+  let started = false;
+  let gameOver = false;
+  let flags = 0;
+  let seconds = 0;
+  let timerId = null;
+  let flagMode = false;
+  let message = "";
+
+  function neighbors(index) {
+    const row = Math.floor(index / SIZE);
+    const col = index % SIZE;
+    const result = [];
+
+    for (let dr = -1; dr <= 1; dr++) {
+      for (let dc = -1; dc <= 1; dc++) {
+        if (!dr && !dc) continue;
+        const r = row + dr;
+        const c = col + dc;
+        if (r >= 0 && r < SIZE && c >= 0 && c < SIZE) {
+          result.push(r * SIZE + c);
+        }
+      }
+    }
+    return result;
+  }
+
+  function placeMines(safeIndex) {
+    const candidates = board
+      .map((_, index) => index)
+      .filter(index => index !== safeIndex);
+
+    for (let i = 0; i < MINES; i++) {
+      const pick = Math.floor(Math.random() * candidates.length);
+      board[candidates.splice(pick, 1)[0]].mine = true;
+    }
+
+    board.forEach((cell, index) => {
+      cell.adjacent = neighbors(index).filter(i => board[i].mine).length;
+    });
+  }
+
+  function startTimer() {
+    timerId = setInterval(() => {
+      seconds++;
+      timeDisplay.textContent = String(Math.min(seconds, 999)).padStart(3, "0");
+    }, 1000);
+  }
+
+  function checkWin() {
+    if (!board.every(cell => cell.revealed || cell.mine)) return;
+    gameOver = true;
+    clearInterval(timerId);
+    timerId = null;
+    message = `You win in ${seconds} seconds!`;
+    newGameButton.textContent = "😎";
+  }
+
+  function revealCells(startIndex) {
+    const stack = [startIndex];
+
+    while (stack.length) {
+      const index = stack.pop();
+      const cell = board[index];
+
+      if (cell.revealed || cell.flagged || cell.mine) continue;
+      cell.revealed = true;
+
+      if (cell.adjacent === 0) {
+        for (const next of neighbors(index)) {
+          if (!board[next].revealed && !board[next].flagged) stack.push(next);
+        }
+      }
+    }
+  }
+
+  function reveal(index) {
+    if (gameOver) return;
+    const cell = board[index];
+    if (cell.revealed || cell.flagged) return;
+
+    if (!started) {
+      placeMines(index);
+      started = true;
+      startTimer();
+    }
+
+    if (cell.mine) {
+      gameOver = true;
+      clearInterval(timerId);
+      timerId = null;
+      board.forEach(item => {
+        if (item.mine) item.revealed = true;
+      });
+      message = "Boom! Start a new game and try again.";
+      newGameButton.textContent = "😵";
+    } else {
+      revealCells(index);
+      checkWin();
+    }
+
+    render();
+  }
+
+  function toggleFlag(index) {
+    if (gameOver) return;
+    const cell = board[index];
+    if (cell.revealed) return;
+
+    if (!cell.flagged && flags >= MINES) {
+      message = "All ten flags are already in use.";
+      render();
+      return;
+    }
+
+    cell.flagged = !cell.flagged;
+    flags += cell.flagged ? 1 : -1;
+    render();
+  }
+
+  function render() {
+    grid.textContent = "";
+    const fragment = document.createDocumentFragment();
+
+    board.forEach((cell, index) => {
+      const button = document.createElement("button");
+      button.className = "mine-cell";
+
+      if (cell.revealed) {
+        button.classList.add("revealed");
+        if (cell.mine) {
+          button.classList.add("mine");
+          button.textContent = "✹";
+        } else if (cell.adjacent > 0) {
+          button.textContent = cell.adjacent;
+          button.classList.add(`n${cell.adjacent}`);
+        }
+      } else if (cell.flagged) {
+        button.classList.add("flagged");
+        button.textContent = "⚑";
+      }
+
+      button.setAttribute(
+        "aria-label",
+        cell.revealed
+          ? cell.mine ? "Mine" : `${cell.adjacent} adjacent mines`
+          : cell.flagged ? "Flagged cell" : "Covered cell"
+      );
+
+      button.addEventListener("click", () => {
+        if (flagMode) toggleFlag(index);
+        else reveal(index);
+      });
+
+      button.addEventListener("contextmenu", event => {
+        event.preventDefault();
+        toggleFlag(index);
+      });
+
+      fragment.appendChild(button);
+    });
+
+    grid.appendChild(fragment);
+    countDisplay.textContent = String(MINES - flags).padStart(3, "0");
+    timeDisplay.textContent = String(Math.min(seconds, 999)).padStart(3, "0");
+    status.textContent = message || "Reveal every safe square. Right-click a square to flag it.";
+    flagButton.textContent = `🚩 Flag mode: ${flagMode ? "On" : "Off"}`;
+    flagButton.classList.toggle("active", flagMode);
+  }
+
+  function newGame() {
+    clearInterval(timerId);
+    timerId = null;
+    board = Array.from({ length: SIZE * SIZE }, () => ({
+      mine: false,
+      adjacent: 0,
+      revealed: false,
+      flagged: false
+    }));
+    started = false;
+    gameOver = false;
+    flags = 0;
+    seconds = 0;
+    message = "";
+    newGameButton.textContent = "🙂";
+    render();
+  }
+
+  newGameButton.addEventListener("click", newGame);
+  flagButton.addEventListener("click", () => {
+    flagMode = !flagMode;
+    render();
+  });
+
+  instance.cleanup = () => clearInterval(timerId);
+  newGame();
+}
+
+/* -------------------------------- Text editor -------------------------------- */
+
+function renderEditor(body, instance, options) {
+  body.innerHTML = `
+    <div class="editor-app">
+      <div class="app-toolbar">
+        <button class="retro-btn new-file">New</button>
+        <button class="retro-btn open-file">Open…</button>
+        <button class="retro-btn save-file">Save</button>
+        <button class="retro-btn save-as">Save As…</button>
+      </div>
+      <textarea class="editor-text" wrap="off" spellcheck="false"
+        aria-label="Text editor" placeholder="Start typing…"></textarea>
+      <div class="status-bar"></div>
+    </div>
+  `;
+
+  const textarea = body.querySelector(".editor-text");
+  const status = body.querySelector(".status-bar");
+  let currentPath = null;
+  let dirty = false;
+
+  function updateStatus(message = "") {
+    const name = currentPath ? baseName(currentPath) : "Untitled";
+    instance.setTitle(`${name}${dirty ? " *" : ""} - Text Editor`);
+    status.textContent =
+      `${message ? message + " · " : ""}${currentPath || "Untitled"}` +
+      `${dirty ? " · Modified" : ""} · ${textarea.value.length} characters`;
+  }
+
+  function loadPath(path) {
+    const fullPath = normalizePath(path);
+    const node = getNode(fullPath);
+
+    if (node && node.type === "dir") {
+      window.alert("That path is a directory.");
+      return false;
+    }
+
+    currentPath = fullPath;
+    textarea.value = node ? node.content : "";
+    dirty = false;
+    updateStatus(node ? "Opened" : "New file");
+    return true;
+  }
+
+  function newFile() {
+    if (dirty && !window.confirm("Discard unsaved changes?")) return;
+    currentPath = null;
+    textarea.value = "";
+    dirty = false;
+    updateStatus("New document");
+    textarea.focus();
+  }
+
+  function openFile() {
+    const path = window.prompt(
+      "File to open:",
+      currentPath || "/home/user/Documents/welcome.txt"
+    );
+    if (!path) return;
+
+    const fullPath = normalizePath(path);
+    const node = getNode(fullPath);
+
+    if (!node || node.type !== "file") {
+      window.alert("File not found.");
+      return;
+    }
+    loadPath(fullPath);
+  }
+
+  function saveFile(forcePrompt = false) {
+    let path = currentPath;
+
+    if (forcePrompt || !path) {
+      path = window.prompt(
+        "Save as:",
+        currentPath || "/home/user/Documents/untitled.txt"
+      );
+      if (!path) return;
+    }
+
+    const result = storeFile(path, textarea.value);
+    if (result.error) {
+      window.alert(result.error);
+      return;
+    }
+
+    currentPath = result.path;
+    dirty = false;
+    updateStatus("Saved");
+  }
+
+  body.querySelector(".new-file").addEventListener("click", newFile);
+  body.querySelector(".open-file").addEventListener("click", openFile);
+  body.querySelector(".save-file").addEventListener("click", () => saveFile(false));
+  body.querySelector(".save-as").addEventListener("click", () => saveFile(true));
+
+  textarea.addEventListener("input", () => {
+    dirty = true;
+    updateStatus();
+  });
+
+  textarea.addEventListener("keydown", event => {
+    if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === "s") {
+      event.preventDefault();
+      saveFile(false);
+    }
+  });
+
+  if (options.path) loadPath(options.path);
+  else updateStatus("New document");
+
+  return {
+    open: loadPath,
+    getPath: () => currentPath
+  };
+}
+
+/* -------------------------------- Calculator -------------------------------- */
+
+function calculateExpression(expression) {
+  let index = 0;
+
+  function skipSpaces() {
+    while (/\s/.test(expression[index] || "")) index++;
+  }
+
+  function parseFactor() {
+    skipSpaces();
+
+    if (expression[index] === "+") {
+      index++;
+      return parseFactor();
+    }
+    if (expression[index] === "-") {
+      index++;
+      return -parseFactor();
+    }
+
+    if (expression[index] === "(") {
+      index++;
+      const value = parseExpression();
+      skipSpaces();
+      if (expression[index] !== ")") throw new Error("Missing parenthesis");
+      index++;
+      return value;
+    }
+
+    skipSpaces();
+    const start = index;
+    while (/[0-9.]/.test(expression[index] || "")) index++;
+
+    if (start === index) throw new Error("Expected number");
+    const value = Number(expression.slice(start, index));
+    if (!Number.isFinite(value)) throw new Error("Invalid number");
+    return value;
+  }
+
+  function parseTerm() {
+    let value = parseFactor();
+
+    while (true) {
+      skipSpaces();
+      const operator = expression[index];
+      if (!["*", "/", "%"].includes(operator)) break;
+      index++;
+      const right = parseFactor();
+
+      if (operator === "*") value *= right;
+      else if (operator === "/") {
+        if (right === 0) throw new Error("Division by zero");
+        value /= right;
+      } else value %= right;
+    }
+    return value;
+  }
+
+  function parseExpression() {
+    let value = parseTerm();
+
+    while (true) {
+      skipSpaces();
+      const operator = expression[index];
+      if (operator !== "+" && operator !== "-") break;
+      index++;
+      const right = parseTerm();
+      value = operator === "+" ? value + right : value - right;
+    }
+    return value;
+  }
+
+  const result = parseExpression();
+  skipSpaces();
+  if (index !== expression.length || !Number.isFinite(result)) {
+    throw new Error("Invalid expression");
+  }
+  return result;
+}
+
+function renderCalculator(body) {
+  body.innerHTML = `
+    <div class="calc-app">
+      <input class="calc-display" value="0" aria-label="Calculator display"
+        autocomplete="off" spellcheck="false">
+      <div class="calc-grid"></div>
+      <div class="calc-help">Keyboard supported · % calculates remainder</div>
+    </div>
+  `;
+
+  const display = body.querySelector(".calc-display");
+  const grid = body.querySelector(".calc-grid");
+
+  const buttons = [
+    { label: "C", action: "clear" },
+    { label: "⌫", action: "back" },
+    { label: "(", value: "(" },
+    { label: ")", value: ")" },
+
+    { label: "7", value: "7" },
+    { label: "8", value: "8" },
+    { label: "9", value: "9" },
+    { label: "÷", value: "/" },
+
+    { label: "4", value: "4" },
+    { label: "5", value: "5" },
+    { label: "6", value: "6" },
+    { label: "×", value: "*" },
+
+    { label: "1", value: "1" },
+    { label: "2", value: "2" },
+    { label: "3", value: "3" },
+    { label: "−", value: "-" },
+
+    { label: "0", value: "0" },
+    { label: ".", value: "." },
+    { label: "%", value: "%" },
+    { label: "+", value: "+" },
+
+    { label: "±", action: "negate" },
+    { label: "=", action: "equals", className: "equals" }
+  ];
+
+  function append(value) {
+    if (display.value === "Error") display.value = "";
+    if (display.value === "0" && /^[0-9]$/.test(value)) {
+      display.value = value;
+    } else {
+      display.value += value;
+    }
+  }
+
+  function equals() {
+    try {
+      const result = calculateExpression(display.value);
+      display.value = String(Number.parseFloat(result.toFixed(12)));
+    } catch (_) {
+      display.value = "Error";
+    }
+  }
+
+  for (const definition of buttons) {
+    const button = document.createElement("button");
+    button.textContent = definition.label;
+    if (definition.className) button.className = definition.className;
+
+    button.addEventListener("click", () => {
+      if (definition.value !== undefined) append(definition.value);
+      else if (definition.action === "clear") display.value = "0";
+      else if (definition.action === "back") {
+        display.value = display.value === "Error"
+          ? "0"
+          : display.value.slice(0, -1) || "0";
+      } else if (definition.action === "negate") {
+        if (display.value !== "Error") display.value = `-(${display.value})`;
+      } else if (definition.action === "equals") equals();
+      display.focus();
+    });
+
+    grid.appendChild(button);
+  }
+
+  display.addEventListener("keydown", event => {
+    if (event.key === "Enter") {
+      event.preventDefault();
+      equals();
+    } else if (event.key === "Escape") {
+      display.value = "0";
+    }
+  });
+}
+
+/* --------------------------------- Terminal --------------------------------- */
+
+function renderTerminal(body, instance) {
+  body.innerHTML = `
+    <div class="terminal-app">
+      <div class="terminal-output" aria-live="polite"></div>
+      <form class="terminal-input">
+        <span class="terminal-prompt"></span>
+        <input aria-label="Terminal command" autocomplete="off" autocapitalize="off"
+          spellcheck="false">
+      </form>
+    </div>
+  `;
+
+  const output = body.querySelector(".terminal-output");
+  const form = body.querySelector(".terminal-input");
+  const input = form.querySelector("input");
+  const promptLabel = body.querySelector(".terminal-prompt");
+
+  let cwd = "/home/user";
+  const commandHistory = [];
+  let historyIndex = 0;
+
+  function promptText() {
+    return `user@retro:${cwd}$`;
+  }
+
+  function updatePrompt() {
+    promptLabel.textContent = promptText();
+  }
+
+  function print(text = "") {
+    const line = document.createElement("div");
+    line.className = "terminal-line";
+    line.textContent = String(text);
+    output.appendChild(line);
+    output.scrollTop = output.scrollHeight;
+  }
+
+  const appAliases = {
+    paint: "paint",
+    mines: "mines",
+    minesweeper: "mines",
+    calculator: "calculator",
+    calc: "calculator",
+    editor: "editor",
+    notepad: "editor",
+    text: "editor",
+    terminal: "terminal",
+    term: "terminal",
+    about: "about"
+  };
+
+  function showHelp() {
+    print(
+`Available commands:
+  ls [path]             List a directory
+  cd [path]             Change directory
+  pwd                   Print working directory
+  cat <file>            Display a text file
+  echo <text>           Print text
+  echo <text> > <file>  Write text to a file
+  echo <text> >> <file> Append text to a file
+  write <file> <text>   Write text without a trailing newline
+  touch <file>          Create an empty file
+  mkdir <directory>     Create a directory
+  rm [-r] <path>        Remove a file or directory
+  edit [file]           Open a file in Text Editor
+  open <app>            Open an application
+  apps                  List application names
+  history               Show command history
+  date                  Show the date and time
+  whoami                Show the current user
+  clear                 Clear the terminal
+  about                 About RetroDesk
+  exit                  Close this terminal
+
+Paths support ~, ., .., and quoted names.`
+    );
+  }
+
+  function execute(line) {
+    const args = tokenizeCommand(line);
+    if (!args.length) return;
+
+    const command = args[0].toLowerCase();
+    const rest = args.slice(1);
+
+    switch (command) {
+      case "help":
+        showHelp();
+        break;
+
+      case "clear":
+        output.textContent = "";
+        break;
+
+      case "pwd":
+        print(cwd);
+        break;
+
+      case "whoami":
+        print("user");
+        break;
+
+      case "date":
+        print(new Date().toString());
+        break;
+
+      case "history":
+        commandHistory.forEach((item, index) => print(`${index + 1}  ${item}`));
+        break;
+
+      case "apps":
+        print("paint  minesweeper  editor  calculator  terminal  about");
+        break;
+
+      case "about":
+        print("RetroDesk 95 · HTML/CSS/JavaScript · No external libraries.");
+        break;
+
+      case "ls": {
+        const path = normalizePath(rest[0] || ".", cwd);
+        const node = getNode(path);
+
+        if (!node) {
+          print(`ls: ${rest[0] || path}: No such file or directory`);
+        } else if (node.type === "file") {
+          print(baseName(path));
+        } else {
+          const entries = Object.entries(node.children).sort((a, b) => {
+            if (a[1].type !== b[1].type) return a[1].type === "dir" ? -1 : 1;
+            return a[0].localeCompare(b[0]);
+          });
+
+          print(
+            entries.length
+              ? entries.map(([name, item]) => name + (item.type === "dir" ? "/" : "")).join("   ")
+              : "(empty)"
+          );
+        }
+        break;
+      }
+
+      case "cd": {
+        const target = rest[0] || "~";
+        const path = normalizePath(target, cwd);
+        const node = getNode(path);
+
+        if (!node) print(`cd: ${target}: No such file or directory`);
+        else if (node.type !== "dir") print(`cd: ${target}: Not a directory`);
+        else {
+          cwd = path;
+          updatePrompt();
+        }
+        break;
+      }
+
+      case "cat": {
+        if (!rest.length) {
+          print("Usage: cat <file>");
+          break;
+        }
+
+        for (const target of rest) {
+          const path = normalizePath(target, cwd);
+          const node = getNode(path);
+
+          if (!node) print(`cat: ${target}: No such file`);
+          else if (node.type !== "file") print(`cat: ${target}: Is a directory`);
+          else print(node.content);
+        }
+        break;
+      }
+
+      case "echo": {
+        const redirectIndex = args.findIndex(
+          (value, index) => index > 0 && (value === ">" || value === ">>")
+        );
+
+        if (redirectIndex === -1) {
+          print(rest.join(" "));
+          break;
+        }
+
+        const operator = args[redirectIndex];
+        const target = args[redirectIndex + 1];
+
+        if (!target) {
+          print(`Usage: echo text ${operator} file`);
+          break;
+        }
+
+        const text = args.slice(1, redirectIndex).join(" ");
+        let content = `${text}\n`;
+
+        if (operator === ">>") {
+          const existing = getNode(normalizePath(target, cwd));
+          if (existing && existing.type === "file") content = existing.content + content;
+        }
+
+        const result = storeFile(target, content, cwd);
+        if (result.error) print(`echo: ${result.error}`);
+        break;
+      }
+
+      case "write": {
+        if (rest.length < 2) {
+          print("Usage: write <file> <text>");
+          break;
+        }
+        const result = storeFile(rest[0], rest.slice(1).join(" "), cwd);
+        if (result.error) print(`write: ${result.error}`);
+        break;
+      }
+
+      case "touch": {
+        if (!rest[0]) {
+          print("Usage: touch <file>");
+          break;
+        }
+
+        const path = normalizePath(rest[0], cwd);
+        const node = getNode(path);
+
+        if (node && node.type === "dir") {
+          print(`touch: ${rest[0]}: Is a directory`);
+        } else if (!node) {
+          const result = storeFile(path, "", cwd);
+          if (result.error) print(`touch: ${result.error}`);
+        }
+        break;
+      }
+
+      case "mkdir": {
+        if (!rest[0]) {
+          print("Usage: mkdir <directory>");
+          break;
+        }
+
+        const path = normalizePath(rest[0], cwd);
+        if (path === "/" || getNode(path)) {
+          print(`mkdir: ${rest[0]}: File or directory already exists`);
+          break;
+        }
+
+        const parent = getNode(parentPath(path));
+        if (!parent || parent.type !== "dir") {
+          print(`mkdir: ${parentPath(path)}: No such directory`);
+          break;
+        }
+
+        parent.children[baseName(path)] = { type: "dir", children: {} };
+        persistFS();
+        break;
+      }
+
+      case "rm": {
+        const recursive = rest.some(value => value === "-r" || value === "-rf");
+        const target = rest.find(value => !value.startsWith("-"));
+
+        if (!target) {
+          print("Usage: rm [-r] <path>");
+          break;
+        }
+
+        const path = normalizePath(target, cwd);
+        if (["/", "/home", "/home/user"].includes(path)) {
+          print("rm: system directories are protected");
+          break;
+        }
+
+        const node = getNode(path);
+        if (!node) {
+          print(`rm: ${target}: No such file or directory`);
+          break;
+        }
+
+        if (
+          node.type === "dir" &&
+          Object.keys(node.children).length &&
+          !recursive
+        ) {
+          print(`rm: ${target}: Directory not empty (use rm -r)`);
+          break;
+        }
+
+        const parent = getNode(parentPath(path));
+        delete parent.children[baseName(path)];
+        persistFS();
+
+        if (cwd === path || cwd.startsWith(`${path}/`)) {
+          cwd = "/home/user";
+          updatePrompt();
+        }
+        break;
+      }
+
+      case "edit": {
+        const path = normalizePath(
+          rest[0] || "/home/user/Documents/untitled.txt",
+          cwd
+        );
+        const node = getNode(path);
+
+        if (node && node.type === "dir") {
+          print(`edit: ${path}: Is a directory`);
+        } else {
+          openApp("editor", { path });
+          print(`Opening ${path} in Text Editor…`);
+        }
+        break;
+      }
+
+      case "open": {
+        const requested = rest.join(" ").toLowerCase();
+        const appId = appAliases[requested];
+
+        if (!appId) {
+          print(`open: unknown application '${requested}'. Type 'apps'.`);
+        } else {
+          openApp(appId);
+          print(`Opening ${APPS[appId].title}…`);
+        }
+        break;
+      }
+
+      case "exit":
+        instance.close();
+        break;
+
+      default:
+        print(`${args[0]}: command not found. Type 'help'.`);
+    }
+  }
+
+  form.addEventListener("submit", event => {
+    event.preventDefault();
+    const line = input.value;
+    print(`${promptText()} ${line}`);
+
+    if (line.trim()) {
+      commandHistory.push(line);
+      execute(line);
+    }
+
+    historyIndex = commandHistory.length;
+    input.value = "";
+    output.scrollTop = output.scrollHeight;
+  });
+
+  input.addEventListener("keydown", event => {
+    if (event.key === "ArrowUp") {
+      event.preventDefault();
+      if (historyIndex > 0) historyIndex--;
+      input.value = commandHistory[historyIndex] || "";
+      requestAnimationFrame(() => input.setSelectionRange(input.value.length, input.value.length));
+    } else if (event.key === "ArrowDown") {
+      event.preventDefault();
+      if (historyIndex < commandHistory.length) historyIndex++;
+      input.value = commandHistory[historyIndex] || "";
+    } else if (event.ctrlKey && event.key.toLowerCase() === "l") {
+      event.preventDefault();
+      output.textContent = "";
+    }
+  });
+
+  body.addEventListener("click", () => {
+    if (!String(window.getSelection())) input.focus();
+  });
+
+  print("RetroDesk Terminal 1.0");
+  print("Persistent file system ready. Type 'help' for commands.");
+  print();
+  updatePrompt();
+  setTimeout(() => input.focus(), 50);
+}
+
+/* ----------------------------------- About ----------------------------------- */
+
+function renderAbout(body) {
+  body.innerHTML = `
+    <div class="about-app">
+      <h1>RetroDesk 95</h1>
+      <div>A tiny operating system in a single HTML file.</div>
+
+      <h2>Getting started</h2>
+      <p>Double-click desktop icons or use the <b>Start</b> menu. Drag title bars
+      to move windows, drag their lower-right corners to resize, and use the
+      taskbar to minimize or restore them.</p>
+
+      <h2>Applications</h2>
+      <p>🎨 <b>Paint:</b> brushes, shapes, colors, undo, and PNG export.<br>
+      💣 <b>Minesweeper:</b> first-click safety, timer, flood fill, and flags.<br>
+      📝 <b>Text Editor:</b> open and save files in the shared file system.<br>
+      🧮 <b>Calculator:</b> mouse and keyboard arithmetic without eval().<br>
+      💻 <b>Terminal:</b> a persistent miniature file system.</p>
+
+      <h2>Try the terminal</h2>
+      <p><code>ls</code> · <code>cat readme.txt</code> ·
+      <code>echo hello &gt; hello.txt</code> ·
+      <code>edit Documents/welcome.txt</code></p>
+      <p>Type <code>help</code> for the complete command list. Files persist
+      through localStorage.</p>
+
+      <div class="about-buttons">
+        <button class="retro-btn" data-launch="terminal">Open Terminal</button>
+        <button class="retro-btn" data-launch="paint">Open Paint</button>
+      </div>
+    </div>
+  `;
+
+  body.querySelectorAll("[data-launch]").forEach(button => {
+    button.addEventListener("click", () => openApp(button.dataset.launch));
+  });
+}
+
+/* -------------------------- Desktop, Start, and clock -------------------------- */
+
+document.querySelectorAll(".desktop-icon").forEach(icon => {
+  icon.addEventListener("click", event => {
+    document.querySelectorAll(".desktop-icon").forEach(item =>
+      item.classList.toggle("selected", item === icon)
+    );
+
+    if (event.detail === 0 || window.matchMedia("(pointer: coarse)").matches) {
+      openApp(icon.dataset.app);
+    }
+  });
+
+  icon.addEventListener("dblclick", () => openApp(icon.dataset.app));
+});
+
+desktop.addEventListener("pointerdown", event => {
+  if (event.target === desktop) {
+    document.querySelectorAll(".desktop-icon").forEach(icon =>
+      icon.classList.remove("selected")
+    );
+  }
+});
+
+function closeStartMenu() {
+  startMenu.hidden = true;
+  startButton.classList.remove("active");
+  startButton.setAttribute("aria-expanded", "false");
+}
+
+startButton.addEventListener("click", () => {
+  startMenu.hidden = !startMenu.hidden;
+  startButton.classList.toggle("active", !startMenu.hidden);
+  startButton.setAttribute("aria-expanded", String(!startMenu.hidden));
+});
+
+startMenu.addEventListener("click", event => {
+  const button = event.target.closest("button");
+  if (!button) return;
+
+  if (button.dataset.app) openApp(button.dataset.app);
+
+  if (button.dataset.action === "about") openApp("about");
+  if (button.dataset.action === "restart") {
+    if (window.confirm("Restart RetroDesk? Open windows will be closed.")) {
+      location.reload();
+    }
+  }
+
+  closeStartMenu();
+});
+
+document.addEventListener("pointerdown", event => {
+  if (
+    !startMenu.hidden &&
+    !startMenu.contains(event.target) &&
+    !startButton.contains(event.target)
+  ) {
+    closeStartMenu();
+  }
+});
+
+document.addEventListener("keydown", event => {
+  if (event.key === "Escape") closeStartMenu();
+});
+
+function updateClock() {
+  const now = new Date();
+  clock.textContent = now.toLocaleTimeString([], {
+    hour: "2-digit",
+    minute: "2-digit"
+  });
+  clock.title = now.toLocaleDateString([], {
+    weekday: "long",
+    year: "numeric",
+    month: "long",
+    day: "numeric"
+  }) + "\n" + now.toLocaleTimeString();
+}
+
+updateClock();
+setInterval(updateClock, 1000);
+
+/* Welcome window */
+openApp("about");
+</script>
+</body>
+</html>

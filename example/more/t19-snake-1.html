@@ -1,0 +1,269 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Snake</title>
+  <style>
+    * { box-sizing: border-box; }
+
+    body {
+      margin: 0;
+      min-height: 100vh;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      background: #0f172a;
+      color: #e2e8f0;
+      font-family: system-ui, sans-serif;
+    }
+
+    main {
+      padding: 24px;
+      text-align: center;
+    }
+
+    h1 { margin: 0 0 8px; }
+
+    #score {
+      margin-bottom: 12px;
+      font-size: 1.25rem;
+      font-weight: 700;
+    }
+
+    canvas {
+      display: block;
+      width: min(400px, 90vw);
+      height: auto;
+      margin-bottom: 16px;
+      background: #020617;
+      border: 3px solid #475569;
+      border-radius: 8px;
+    }
+
+    button {
+      padding: 10px 24px;
+      border: 0;
+      border-radius: 6px;
+      background: #22c55e;
+      color: #052e16;
+      font-size: 1rem;
+      font-weight: 700;
+      cursor: pointer;
+    }
+
+    button:hover { background: #4ade80; }
+
+    .hint {
+      margin-bottom: 0;
+      color: #94a3b8;
+      font-size: 0.9rem;
+    }
+  </style>
+</head>
+<body>
+  <main>
+    <h1>Snake</h1>
+    <div id="score">Score: <span id="scoreValue">0</span></div>
+    <canvas id="gameCanvas" width="400" height="400">
+      Your browser does not support HTML canvas.
+    </canvas>
+    <br>
+    <button id="restartButton" type="button">Restart</button>
+    <p class="hint">Use the arrow keys to move.</p>
+  </main>
+
+  <script>
+    const canvas = document.getElementById("gameCanvas");
+    const ctx = canvas.getContext("2d");
+    const scoreValue = document.getElementById("scoreValue");
+    const restartButton = document.getElementById("restartButton");
+
+    const CELL_SIZE = 20;
+    const COLUMNS = canvas.width / CELL_SIZE;
+    const ROWS = canvas.height / CELL_SIZE;
+
+    let snake;
+    let food;
+    let direction;
+    let directionQueue;
+    let score;
+    let started;
+    let gameOver;
+
+    const keyDirections = {
+      ArrowUp: { x: 0, y: -1 },
+      ArrowDown: { x: 0, y: 1 },
+      ArrowLeft: { x: -1, y: 0 },
+      ArrowRight: { x: 1, y: 0 }
+    };
+
+    function resetGame() {
+      snake = [
+        { x: 8, y: 10 },
+        { x: 7, y: 10 },
+        { x: 6, y: 10 }
+      ];
+
+      direction = { x: 1, y: 0 };
+      directionQueue = [];
+      score = 0;
+      started = false;
+      gameOver = false;
+      scoreValue.textContent = score;
+
+      placeFood();
+      draw();
+    }
+
+    function placeFood() {
+      const emptyCells = [];
+
+      for (let y = 0; y < ROWS; y++) {
+        for (let x = 0; x < COLUMNS; x++) {
+          if (!snake.some(segment => segment.x === x && segment.y === y)) {
+            emptyCells.push({ x, y });
+          }
+        }
+      }
+
+      food = emptyCells[Math.floor(Math.random() * emptyCells.length)];
+    }
+
+    function update() {
+      if (!started || gameOver) return;
+
+      if (directionQueue.length > 0) {
+        direction = directionQueue.shift();
+      }
+
+      const head = {
+        x: snake[0].x + direction.x,
+        y: snake[0].y + direction.y
+      };
+
+      // Wall collision
+      if (
+        head.x < 0 || head.x >= COLUMNS ||
+        head.y < 0 || head.y >= ROWS
+      ) {
+        endGame();
+        return;
+      }
+
+      const eating = head.x === food.x && head.y === food.y;
+
+      // The tail moves away unless food is eaten.
+      const bodyToCheck = eating ? snake : snake.slice(0, -1);
+
+      if (bodyToCheck.some(segment =>
+        segment.x === head.x && segment.y === head.y
+      )) {
+        endGame();
+        return;
+      }
+
+      snake.unshift(head);
+
+      if (eating) {
+        score++;
+        scoreValue.textContent = score;
+        placeFood();
+      } else {
+        snake.pop();
+      }
+
+      draw();
+    }
+
+    function endGame() {
+      gameOver = true;
+      draw();
+    }
+
+    function draw() {
+      ctx.fillStyle = "#020617";
+      ctx.fillRect(0, 0, canvas.width, canvas.height);
+
+      // Food
+      ctx.fillStyle = "#ef4444";
+      ctx.beginPath();
+      ctx.arc(
+        food.x * CELL_SIZE + CELL_SIZE / 2,
+        food.y * CELL_SIZE + CELL_SIZE / 2,
+        CELL_SIZE * 0.35,
+        0,
+        Math.PI * 2
+      );
+      ctx.fill();
+
+      // Snake
+      snake.forEach((segment, index) => {
+        ctx.fillStyle = index === 0 ? "#86efac" : "#22c55e";
+        ctx.fillRect(
+          segment.x * CELL_SIZE + 1,
+          segment.y * CELL_SIZE + 1,
+          CELL_SIZE - 2,
+          CELL_SIZE - 2
+        );
+      });
+
+      if (!started || gameOver) {
+        ctx.fillStyle = "rgba(2, 6, 23, 0.75)";
+        ctx.fillRect(0, 0, canvas.width, canvas.height);
+
+        ctx.textAlign = "center";
+        ctx.fillStyle = "#f8fafc";
+        ctx.font = "bold 32px system-ui";
+        ctx.fillText(
+          gameOver ? "Game Over" : "Ready?",
+          canvas.width / 2,
+          canvas.height / 2 - 12
+        );
+
+        ctx.font = "16px system-ui";
+        ctx.fillText(
+          gameOver
+            ? "Press Restart to play again"
+            : "Press an arrow key to start",
+          canvas.width / 2,
+          canvas.height / 2 + 24
+        );
+      }
+    }
+
+    document.addEventListener("keydown", event => {
+      const nextDirection = keyDirections[event.key];
+      if (!nextDirection) return;
+
+      event.preventDefault();
+      if (gameOver) return;
+
+      const lastDirection = directionQueue.length > 0
+        ? directionQueue[directionQueue.length - 1]
+        : direction;
+
+      const isReverse =
+        nextDirection.x === -lastDirection.x &&
+        nextDirection.y === -lastDirection.y;
+
+      const isSame =
+        nextDirection.x === lastDirection.x &&
+        nextDirection.y === lastDirection.y;
+
+      if (isReverse) return;
+
+      if (!isSame && directionQueue.length < 2) {
+        directionQueue.push(nextDirection);
+      }
+
+      started = true;
+    });
+
+    restartButton.addEventListener("click", resetGame);
+
+    resetGame();
+    setInterval(update, 100);
+  </script>
+</body>
+</html>
