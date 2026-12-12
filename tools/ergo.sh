@@ -1,5 +1,5 @@
 #!/bin/sh
-# Ergo at 3 bits across two Macs. ergo.sh host (the first Mac) | worker (the second) | ask "<question>" | status | stop
+# Ergo at 3 bits across two Macs. ergo.sh host (the first Mac) | worker (the second) | ask "<question>" | status | dump | stop
 # On one 512 GB Mac: ergo.sh solo, in place of host and worker. Nobody has run that yet.
 # Settings: ergo.env beside this file, or the environment. Stop the host first, then the worker: RUNNING.md says why.
 set -u
@@ -71,6 +71,14 @@ case "${1:-}" in
   status)
     for n in host worker; do ours $n && echo "$n is running, pid $(cat "$RUN/$n.pid")"; done
     vm_stat | awk '/page size/ {p = $8} /wired down/ {printf "wired %.0f GiB\n", $4 * p / 2^30}'
+    ;;
+  dump)
+    for n in host worker; do
+      ours $n || continue
+      out=$RUN/$n-$(date +%Y%m%d-%H%M%S).txt
+      { ps -p "$(cat "$RUN/$n.pid")" -o pid=,etime=,%cpu=; sample "$(cat "$RUN/$n.pid")" 3; [ $n = worker ] || tail -n 500 "$RUN/host.log"; } > "$out" 2>&1
+      echo "$n: $out"
+    done
     ;;
   stop)
     for n in host worker; do

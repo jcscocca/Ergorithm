@@ -151,6 +151,20 @@ If it says a server hasn't stopped yet, wait a minute and run it again rather th
 
 If one Mac's server quits or freezes in the middle of an answer, the other's ends too and frees its memory: within seconds if it quit, or about a minute if it froze. The request gets an error. Start both again. We tested this by killing and freezing each server during answers and prompts, but not by unplugging the cable or cutting the power.
 
+## If it goes quiet
+
+**It's most likely writing a long tool call.** The server sends a tool call only once it's whole, so an agent writing a large file sees nothing but keepalives meanwhile. One of ours was 10,311 tokens and took three and a half minutes. The first Mac's log says nothing during an answer either.
+
+**Look at the second Mac's window.** While Ergo writes with drafting on, it prints a `tensor forward` line for most steps, several a second. If they're still coming, leave it alone.
+
+**If a request is open and those lines have stopped for a minute or more,** it's stuck. Run this on each Mac before stopping anything, since a restart overwrites the log:
+
+```sh
+sh ~/ergo/ergo.sh dump
+```
+
+It saves what that server is doing to a file in `~/ergo/run` and changes nothing. Then stop both as above and start them again, and please open an issue with the two files. The first Mac's holds the end of its log, so read it before you share it.
+
 ## Good to know
 
 - **Security:** while the Macs are connecting, the first one listens on its Thunderbolt address with no password. Use addresses that exist only on that cable. The server itself listens only on the first Mac; to reach it from elsewhere, use an SSH tunnel.
