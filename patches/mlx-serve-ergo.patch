@@ -67,21 +67,18 @@ index d0731e38..12577817 100644
  ]
  
 diff --git a/build/macos.zig b/build/macos.zig
-index 6981eb25..36156d79 100644
+index 6981eb25..1fac21f3 100644
 --- a/build/macos.zig
 +++ b/build/macos.zig
-@@ -80,9 +80,9 @@ pub const Graph = struct {
+@@ -80,7 +80,7 @@ pub const Graph = struct {
              .c_modules = .init(b, target, optimize),
          };
          const strip = b.option(bool, "strip", "Omit debug info and Zig symbols from mlx-serve and its main test binary");
 -        const exe_mod = shared.engineModule(b, target, optimize, host, "src/main.zig", .{});
 +        const exe_mod = shared.engineModule(b, target, optimize, host, "src/main.zig", .{ .ds4 = false, .llama = false });
          const test_mod = shared.engineModule(b, target, optimize, host, "src/tests.zig", .{});
--        const test_core_mod = shared.engineModule(b, target, optimize, host, "src/tests_core.zig", .{ .mesh = false });
-+        const test_core_mod = shared.engineModule(b, target, optimize, host, "src/tests_core.zig", .{ .llama = false, .mesh = false });
+         const test_core_mod = shared.engineModule(b, target, optimize, host, "src/tests_core.zig", .{ .mesh = false });
          const test_llm_mod = shared.engineModule(b, target, optimize, host, "src/tests_llm.zig", .{ .ds4 = false, .llama = false, .mesh = false });
-         const test_media_mod = shared.engineModule(b, target, optimize, host, "src/tests_media.zig", .{ .ds4 = false, .llama = false, .ane = false });
-         const test_contracts_mod = shared.engineModule(b, target, optimize, host, "src/tests_contracts.zig", .{ .ds4 = false, .llama = false, .ane = false, .mesh = false });
 diff --git a/build/plugins.zig b/build/plugins.zig
 index afa699d1..0e69d247 100644
 --- a/build/plugins.zig
@@ -1899,7 +1896,7 @@ index 00000000..2a38af3e
 +    try testing.expect(try it.next(testing.io) == null);
 +}
 diff --git a/src/engines/mlx/cluster/distributed.zig b/src/engines/mlx/cluster/distributed.zig
-index 08a87f60..ba86ab15 100644
+index 08a87f60..92fd97e8 100644
 --- a/src/engines/mlx/cluster/distributed.zig
 +++ b/src/engines/mlx/cluster/distributed.zig
 @@ -13,6 +13,9 @@ const status = @import("../../../host/status.zig");
@@ -2063,7 +2060,23 @@ index 08a87f60..ba86ab15 100644
  pub const OP_RELEASE = wire.OP_RELEASE;
  
  /// `link` as a plugin's split job talks over it (`sdk/util/wire.zig`).
-@@ -618,17 +678,18 @@ const Hello = struct {
+@@ -589,6 +649,7 @@ fn sendMsg(link: *const Link, m: Msg, dst: u32) !void {
+         cluster().tp_live = null;
+         try link.bells[dst].ring();
+     }
++    cluster().peer_wait.op.store(m[0], .release);
+     const shape = [_]c_int{8};
+     const a = mlx.mlx_array_new_data(&m, &shape, 1, .int32);
+     defer _ = mlx.mlx_array_free(a);
+@@ -605,6 +666,7 @@ fn recvMsg(link: *const Link, src: u32) !Msg {
+     const d = mlx.mlx_array_data_int32(r) orelse return error.DistBadMessage;
+     var m: Msg = undefined;
+     @memcpy(&m, d[0..8]);
++    if (link.rank != 0) cluster().peer_wait.op.store(m[0], .release);
+     if (link.rank != 0 and m[0] == OP_STOP) cluster().stopping.store(true, .release);
+     return m;
+ }
+@@ -618,17 +680,18 @@ const Hello = struct {
      avail_mib: i32,
      total_mib: i32,
      name_len: i32 = 0,
@@ -2085,7 +2098,7 @@ index 08a87f60..ba86ab15 100644
      }
  };
  
-@@ -645,6 +706,7 @@ const Plan = struct {
+@@ -645,6 +708,7 @@ const Plan = struct {
      head8: bool = false,
      /// DeepSeek-V4.1 tensor: every rank holds its slice of the DSpark stages and drafts (`Shard.stages`).
      stages: bool = false,
@@ -2093,7 +2106,7 @@ index 08a87f60..ba86ab15 100644
  
      fn msg(p: Plan, name_len: usize) Msg {
          return .{ MAGIC, @backingInt(p.mode), @intCast(p.span.start), @intCast(p.span.end), @intCast(p.span.total), @intCast(name_len), p.hidden, p.experts };
-@@ -659,7 +721,7 @@ const Plan = struct {
+@@ -659,7 +723,7 @@ const Plan = struct {
      fn sendOne(p: Plan, link: *const Link, dst: u32, name: []const u8, id: u64) !void {
          try sendMsg(link, p.msg(name.len), dst);
          try sendBytes(link, name, dst);
@@ -2102,7 +2115,7 @@ index 08a87f60..ba86ab15 100644
      }
  
      /// Sends the plan for `model_dir` to every worker, each its whole plan before the next; returns that copy's
-@@ -709,6 +771,7 @@ fn modelIdentity(io: std.Io, allocator: std.mem.Allocator, model_dir: []const u8
+@@ -709,6 +773,7 @@ fn modelIdentity(io: std.Io, allocator: std.mem.Allocator, model_dir: []const u8
  const NOT_FOUND: i32 = 2;
  const MISMATCH: i32 = 3;
  const LOAD_FAILED: i32 = 1;
@@ -2110,7 +2123,7 @@ index 08a87f60..ba86ab15 100644
  
  /// Whether `layers` can split into `size` non-empty contiguous spans with interior seams on `@max(interval, 1)`.
  pub fn pipelineCanSplit(layers: u32, interval: u32, size: u32) bool {
-@@ -820,6 +883,7 @@ pub const Peer = struct {
+@@ -820,6 +885,7 @@ pub const Peer = struct {
      planned: bool = false,
      /// The `modelIdentity` of the copy the plan was made for.
      plan_id: u64 = 0,
@@ -2118,7 +2131,7 @@ index 08a87f60..ba86ab15 100644
      /// DeepSeek-V4.1: the worker's layers in the middle or tail of the trunk.
      remote: ?LayerSpan = null,
      ready: bool = false,
-@@ -829,6 +893,8 @@ pub const Peer = struct {
+@@ -829,6 +895,8 @@ pub const Peer = struct {
      exchanges: u64 = 0,
      /// Tokens the worker's caches hold. Every forward must continue them or start over at 0.
      peer_pos: usize = 0,
@@ -2127,7 +2140,7 @@ index 08a87f60..ba86ab15 100644
      /// Rows mode: each Mac's time for one calibration pass, and the link's measured rate.
      host_calib_us: u64 = 0,
      worker_calib_us: u64 = 0,
-@@ -845,6 +911,10 @@ pub const Peer = struct {
+@@ -845,6 +913,10 @@ pub const Peer = struct {
          return self.worker().name();
      }
  
@@ -2138,7 +2151,7 @@ index 08a87f60..ba86ab15 100644
      /// Hands the stream around the pipeline ring (`0 -> 1 -> ... -> size-1 -> 0`) and returns the
      /// final output stream. Every worker's TCP bell rings before its RDMA hop; rank 1's header + tensor
      /// are chained async ahead of rank 0's receive from the last rank (`prevRank`).
-@@ -919,10 +989,16 @@ pub const Peer = struct {
+@@ -919,10 +991,16 @@ pub const Peer = struct {
                  switch (m[1]) {
                      NOT_FOUND => log.err("[dist] worker rank {d} has no model named {s} in its model folders\n", .{ k, self.model }),
                      MISMATCH => log.err("[dist] worker rank {d}'s copy of {s} is not the same model (quantization, revision or geometry)\n", .{ k, self.model }),
@@ -2155,7 +2168,47 @@ index 08a87f60..ba86ab15 100644
              self.remotes[k].resident_mib = @intCast(@max(m[2], 0));
              switch (self.mode) {
                  .pipeline => if (self.remote) |r|
-@@ -1373,6 +1449,7 @@ fn planRows(model_dir: []const u8, hidden: i32, blocks: i32) !*Peer {
+@@ -1007,6 +1085,9 @@ const ClusterState = struct {
+     worker_us: std.atomic.Value(u32) = .init(0),
+     /// Receives from the worker in progress on the inference thread (`queuedRecv`).
+     recvs: std.atomic.Value(u32) = .init(0),
++    peer_wait: PeerWait = .{},
++    /// Rank 0's plugin steps, for `watchStall`'s progress line.
++    steps: std.atomic.Value(u64) = .init(0),
+ };
+ pub const cluster_shared = @import("../../../sdk/util/shared.zig").Shared(ClusterState, "cluster_state", .{}, @This());
+ inline fn cluster() *ClusterState {
+@@ -1061,7 +1142,7 @@ pub fn propsJson(allocator: std.mem.Allocator) ![]u8 {
+     const g = cluster().group orelse return allocator.dupe(u8, "");
+     var mb: [64]u8 = undefined;
+     return std.fmt.allocPrint(allocator, ",\"cluster\":{{\"mode\":\"{s}\",\"model\":{f},\"joined\":{},\"planned\":false,\"worker_ready\":false,\"worker_model\":\"{s}\",\"worker_gone\":{},\"size\":{d},\"missing_ranks\":\"{s}\",\"lost_rank\":{d}}}", .{
+-        @tagName(g.mode),                                   std.json.fmt(std.fs.path.basename(g.model), .{}), cluster().joined.load(.acquire), workerCopyName(), worker_gone.load(.acquire), g.size,
++        @tagName(g.mode),                                               std.json.fmt(std.fs.path.basename(g.model), .{}), cluster().joined.load(.acquire), workerCopyName(), worker_gone.load(.acquire), g.size,
+         missingRanks(cluster().bells_seen.load(.acquire), g.size, &mb), cluster().lost_rank.load(.acquire),
+     });
+ }
+@@ -1105,9 +1186,9 @@ fn clusterJson(allocator: std.mem.Allocator, p: *const Peer) ![]u8 {
+     const w = p.worker();
+     const w1 = workerSpan(p, 1);
+     return std.fmt.allocPrint(allocator, ",\"cluster\":{{\"mode\":\"{s}\",\"model\":{f},\"joined\":{},\"planned\":{},\"worker_ready\":{},\"layers\":{d},\"here\":[{d},{d}],\"worker\":[{d},{d}],\"expert_shards\":{d},\"worker_free_mib\":{d},\"worker_total_mib\":{d},\"exchanges\":{d},\"worker_name\":{f},\"worker_speed\":{d:.2},\"link_gbps\":{d:.1},\"last_job\":{f},\"split_rows\":[{d},{d}],\"worker_model\":\"{s}\",\"worker_gone\":{},\"size\":{d},\"lost_rank\":{d},\"workers\":[{s}]}}", .{
+-        @tagName(p.mode),           std.json.fmt(std.fs.path.basename(p.model), .{}),                     cluster().joined.load(.acquire),  p.planned,               p.ready,              sp.total,                  sp.start,                          sp.end,
+-        w1.start,                   w1.end,                                                               if (p.shard) |sh| sh.size else 0, w.hello.avail_mib,       w.hello.total_mib,    p.exchanges,               std.json.fmt(p.workerName(), .{}), speed,
+-        p.link_bytes_per_us / 1000, std.json.fmt(cluster().last_job_buf[0..cluster().last_job_len], .{}), cluster().last_split[0],          cluster().last_split[1], workerCopyName(),     worker_gone.load(.acquire), p.link.size,                       cluster().lost_rank.load(.acquire),
++        @tagName(p.mode),           std.json.fmt(std.fs.path.basename(p.model), .{}),                     cluster().joined.load(.acquire),  p.planned,               p.ready,           sp.total,                   sp.start,                          sp.end,
++        w1.start,                   w1.end,                                                               if (p.shard) |sh| sh.size else 0, w.hello.avail_mib,       w.hello.total_mib, p.exchanges,                std.json.fmt(p.workerName(), .{}), speed,
++        p.link_bytes_per_us / 1000, std.json.fmt(cluster().last_job_buf[0..cluster().last_job_len], .{}), cluster().last_split[0],          cluster().last_split[1], workerCopyName(),  worker_gone.load(.acquire), p.link.size,                       cluster().lost_rank.load(.acquire),
+         workers.written(),
+     });
+ }
+@@ -1169,6 +1250,7 @@ pub fn release() void {
+     // control message sent as if the model were still loaded would meet that plan's magic word.
+     p.planned = false;
+     p.ready = false;
++    cluster().peer_wait.armed.store(false, .release);
+     p.remote = null;
+     p.shard = null;
+     p.spans = @splat(.{ .start = 0, .end = 0, .total = 0 });
+@@ -1373,6 +1455,7 @@ fn planRows(model_dir: []const u8, hidden: i32, blocks: i32) !*Peer {
      const p = try join();
      if (!p.planned) {
          p.mode = .rows;
@@ -2163,7 +2216,7 @@ index 08a87f60..ba86ab15 100644
          const pl: Plan = .{ .mode = .rows, .span = .{ .start = 0, .end = @intCast(blocks), .total = @intCast(blocks) }, .hidden = hidden, .experts = 0 };
          p.plan_id = try pl.send(&p.link, model_dir);
          p.planned = true;
-@@ -1483,7 +1560,8 @@ fn plan(self: *Peer, config: *const model_mod.ModelConfig, model_dir: []const u8
+@@ -1483,7 +1566,8 @@ fn plan(self: *Peer, config: *const model_mod.ModelConfig, model_dir: []const u8
          return error.DistArchUnsupported;
      }
      const n = config.num_hidden_layers;
@@ -2173,7 +2226,7 @@ index 08a87f60..ba86ab15 100644
      switch (self.mode) {
          .tensor => {
              self.shard = try tensorPlanShard(config, self.link.size);
-@@ -1524,6 +1602,7 @@ fn plan(self: *Peer, config: *const model_mod.ModelConfig, model_dir: []const u8
+@@ -1524,6 +1608,7 @@ fn plan(self: *Peer, config: *const model_mod.ModelConfig, model_dir: []const u8
  /// DeepSeek-V4.1: the worker takes a run of layers its share of the memory holds, cut where
  /// no layer reads another Mac's state (`deepseek_v41.pairRange`); the stream and mix cross twice.
  fn planDsv41(self: *Peer, config: *const model_mod.ModelConfig, model_dir: []const u8) !void {
@@ -2181,7 +2234,34 @@ index 08a87f60..ba86ab15 100644
      const n = config.num_hidden_layers;
      switch (self.mode) {
          .pipeline => {},
-@@ -2048,7 +2127,7 @@ fn checkHost(cfg: Config, mode: Mode) !void {
+@@ -1531,7 +1616,7 @@ fn planDsv41(self: *Peer, config: *const model_mod.ModelConfig, model_dir: []con
+             const stages = dsv41DraftShard(cluster().group.?.io, config, model_dir);
+             self.shard = .{ .rank = 0, .size = self.link.size, .stages = stages };
+             log.info("[dist] tensor: every expert and attention head of {s} split across {d} Macs; DSpark {s}\n", .{ std.fs.path.basename(self.model), self.link.size, if (stages) "drafts on every rank" else "is off (turned off, or the pack ships no stages)" });
+-            const pl: Plan = .{ .mode = .tensor, .span = .{ .start = 0, .end = n, .total = n }, .hidden = @intCast(config.hidden_size), .experts = @intCast(config.num_experts), .stages = stages, .sum = @intFromEnum(try dsv41_mod.tpSumWanted()), .head8 = dsv41_mod.head8Wanted() };
++            const pl: Plan = .{ .mode = .tensor, .span = .{ .start = 0, .end = n, .total = n }, .hidden = @intCast(config.hidden_size), .experts = @intCast(config.num_experts), .stages = stages, .sum = @backingInt(try dsv41_mod.tpSumWanted()), .head8 = dsv41_mod.head8Wanted() };
+             self.plan_id = try pl.send(&self.link, model_dir);
+             self.planned = true;
+             cluster().tp_link = &self.link;
+@@ -1728,7 +1813,7 @@ fn dsv41TpLoad(id: u64, ids: []const u32, tensors: []const mlx.mlx_array) anyerr
+ fn dsv41TpSnap(op: dsv41_mod.SnapOp, a: u64, b: u64) void {
+     const self = peer() orelse return;
+     if (!self.ready) return;
+-    sendAll(&self.link, .{ OP_DSV41_TP_SNAP, @intFromEnum(op), @intCast(a & 0x7fffffff), @intCast(a >> 31), @intCast(b & 0x7fffffff), @intCast(b >> 31), 0, 0 });
++    sendAll(&self.link, .{ OP_DSV41_TP_SNAP, @backingInt(op), @intCast(a & 0x7fffffff), @intCast(a >> 31), @intCast(b & 0x7fffffff), @intCast(b >> 31), 0, 0 });
+ }
+ 
+ /// A tensor step's header: its rows, position, flags, the state it advances and, for one row, the id itself.
+@@ -1848,7 +1933,7 @@ fn serveDsv41(io: std.Io, allocator: std.mem.Allocator, link: *const Link, dir:
+     };
+     defer w.deinit();
+     const binding = config.plugin orelse return error.NotPluginServed;
+-    const m = dsv41_mod.init(allocator, @import("../../../plugins/deepseek_v41/config.zig").of(&binding.parsed), &w, mlx.gpuStream(), .{ .pair = config.dist_dsv41, .tp = config.dist_shard, .dspark = pl.stages, .draft_shard = pl.stages, .tp_sum = @enumFromInt(pl.sum), .head_8bit = pl.head8, .pack_dir = if (pl.mode == .tensor) dir else null }) catch |err| {
++    const m = dsv41_mod.init(allocator, @import("../../../plugins/deepseek_v41/config.zig").of(&binding.parsed), &w, mlx.gpuStream(), .{ .pair = config.dist_dsv41, .tp = config.dist_shard, .dspark = pl.stages, .draft_shard = pl.stages, .tp_sum = @fromBackingInt(@intCast(pl.sum)), .head_8bit = pl.head8, .pack_dir = if (pl.mode == .tensor) dir else null }) catch |err| {
+         log.err("[dist] worker load failed: {s}\n", .{@errorName(err)});
+         sendMsg(link, .{ MAGIC, LOAD_FAILED, 0, 0, 0, 0, 0, 0 }, 0) catch {};
+         return err;
+@@ -2048,7 +2133,7 @@ fn checkHost(cfg: Config, mode: Mode) !void {
      }
      var buf: [1024]u8 = undefined;
      _ = deviceMatrixJson(cfg, &buf) catch |err| {
@@ -2190,7 +2270,7 @@ index 08a87f60..ba86ab15 100644
          return err;
      };
  }
-@@ -2072,6 +2151,7 @@ fn waitForWorker(io: std.Io, cfg: Config) void {
+@@ -2072,6 +2157,7 @@ fn waitForWorker(io: std.Io, cfg: Config) void {
          return;
      };
      cluster().joined.store(true, .release);
@@ -2198,7 +2278,7 @@ index 08a87f60..ba86ab15 100644
      log.info("[dist] {d} workers joined; they load their parts with {s}\n", .{ link.size - 1, std.fs.path.basename(cluster().group.?.model) });
      watchWorker(link);
  }
-@@ -2109,6 +2189,52 @@ fn exitWaitsForRecv(size: u32, mode: Mode) bool {
+@@ -2109,6 +2195,104 @@ fn exitWaitsForRecv(size: u32, mode: Mode) bool {
      return size == 2 and mode != .tensor;
  }
  
@@ -2208,6 +2288,43 @@ index 08a87f60..ba86ab15 100644
 +const fence_give_up = @extern(?*const fn () callconv(.c) void, .{ .name = "mlx_fence_give_up", .linkage = .weak });
 +const fence_spinning = @extern(?*const fn (*c_int) callconv(.c) u32, .{ .name = "mlx_fence_spinning", .linkage = .weak });
 +
++/// This rank's evaluation in progress that needs another rank: a control message, or a worker's step. JACCL polls the
++/// link with no limit of its own, and `fence_spinning` sees only the GPU's waits. Counted while `armed`: a group still
++/// loading waits minutes for a rank.
++const PeerWait = struct {
++    armed: std.atomic.Value(bool) = .init(false),
++    /// When it began, 0: none.
++    since_ms: std.atomic.Value(i64) = .init(0),
++    /// The control message it belongs to.
++    op: std.atomic.Value(i32) = .init(0),
++
++    fn begin(w: *PeerWait, now_ms: i64) void {
++        w.since_ms.store(@max(now_ms, 1), .release);
++    }
++
++    fn end(w: *PeerWait) void {
++        w.since_ms.store(0, .release);
++    }
++
++    fn over(w: *const PeerWait, now_ms: i64, limit_s: u32) bool {
++        const since = w.since_ms.load(.acquire);
++        return w.armed.load(.acquire) and since != 0 and now_ms - since >= @as(i64, limit_s) * 1000;
++    }
++};
++
++test "dist: a wait on another rank is over its limit only once the group serves, and never between waits" {
++    var w: PeerWait = .{};
++    w.begin(1_000);
++    try std.testing.expect(!w.over(500_000, 60)); // still loading
++    w.armed.store(true, .release);
++    try std.testing.expect(!w.over(60_999, 60));
++    try std.testing.expect(w.over(61_000, 60));
++    w.end();
++    try std.testing.expect(!w.over(500_000, 60));
++    w.begin(500_000);
++    try std.testing.expect(!w.over(501_000, 60)); // a new wait starts its own clock
++}
++
 +/// Ends the process now, its GPU's waits let go first (their results are garbage: nothing reads them).
 +fn abandon() noreturn {
 +    if (fence_give_up) |f| f();
@@ -2215,20 +2332,35 @@ index 08a87f60..ba86ab15 100644
 +}
 +
 +/// A rank whose GPU has spun in one wait on the CPU for `DIST_STALL_S` seconds waits on a peer that stopped (or a link
-+/// gone with nothing closed) and exits; so does one whose wait gave up on its own. An idle group has no wait.
++/// gone with nothing closed) and exits; so does one whose wait gave up on its own, or whose `PeerWait` is over the
++/// limit. An idle group has no wait. Rank 0 says every half minute that it steps: a long tool call streams nothing.
 +fn watchStall(rank0: bool) void {
-+    const spinning = fence_spinning orelse return log.warn("[dist] this libmlx has no mlx_fence_give_up: a step stuck on a lost peer can hang the GPU\n", .{});
++    const spinning = fence_spinning;
++    if (spinning == null) log.warn("[dist] this libmlx has no mlx_fence_give_up: a step stuck on a lost peer can hang the GPU\n", .{});
 +    const limit = env.int(.DIST_STALL_S, u32, 60);
 +    var last: u32 = 0;
 +    var same: u32 = 0;
++    var ticks: u32 = 0;
++    var told: u64 = 0;
++    const wait = &cluster().peer_wait;
 +    while (true) {
 +        crt.sleepMs(1000);
++        ticks += 1;
++        if (rank0 and ticks % 30 == 0) {
++            const steps = cluster().steps.load(.monotonic);
++            if (steps != told) log.info("[dist] working: {d} steps in the last 30 s\n", .{steps - told});
++            told = steps;
++        }
 +        var gave_up: c_int = 0;
-+        const t = spinning(&gave_up);
++        const t = if (spinning) |f| f(&gave_up) else 0;
 +        same = if (t != 0 and t == last) same + 1 else 0;
 +        last = t;
-+        if (gave_up == 0 and same < limit) continue;
-+        log.err("[dist] the GPU has waited {s} for a sum from the group; this rank exits\n", .{if (gave_up != 0) "minutes" else "too long"});
++        const late = wait.over(crt.monotonicMs(), limit);
++        if (gave_up == 0 and same < limit and !late) continue;
++        if (late)
++            log.err("[dist] a step has waited {d} s on another rank (control message {d}); this rank exits\n", .{ limit, wait.op.load(.acquire) })
++        else
++            log.err("[dist] the GPU has waited {s} for a sum from the group; this rank exits\n", .{if (gave_up != 0) "minutes" else "too long"});
 +        if (rank0) if (@import("../../../host/http/server.zig").launch().global_scheduler) |sch| {
 +            if (fence_give_up) |f| f();
 +            @import("../scheduler.zig").failInFlight(sch, "DistWorkerLeft");
@@ -2245,13 +2377,13 @@ index 08a87f60..ba86ab15 100644
 +/// A worker stopped by a signal lets its GPU's waits go first (the default action would leave one spinning).
 +fn workerSignal(sig: std.posix.SIG) callconv(.c) void {
 +    if (fence_give_up) |f| f();
-+    std.c._exit(128 + @as(c_int, @intCast(@intFromEnum(sig))));
++    std.c._exit(128 + @as(c_int, @intCast(@backingInt(sig))));
 +}
 +
  fn watchWorker(link: *const Link) void {
      const lost = watchBells(link, &cluster().worker_us.raw);
      if (lost == 0 or cluster().stopping.load(.acquire)) return;
-@@ -2120,9 +2246,10 @@ fn watchWorker(link: *const Link) void {
+@@ -2120,9 +2304,10 @@ fn watchWorker(link: *const Link) void {
      // requests end by name and the process exits for the app (or a supervisor) to pair again.
      if (exitWaitsForRecv(link.size, if (cluster().group) |g| g.mode else .pipeline)) while (cluster().recvs.load(.acquire) == 0) crt.sleepMs(100);
      log.err("[dist] a step waits on worker rank {d}, which left; its requests end and this server exits\n", .{lost});
@@ -2263,7 +2395,7 @@ index 08a87f60..ba86ab15 100644
  }
  
  /// Right after the worker joins, over the bell connection (no MLX off the inference thread):
-@@ -2246,6 +2373,9 @@ pub fn cmdWorker(io: std.Io, allocator: std.mem.Allocator, args: []const []const
+@@ -2246,6 +2431,9 @@ pub fn cmdWorker(io: std.Io, allocator: std.mem.Allocator, args: []const []const
          return err;
      };
      defer link.deinit();
@@ -2273,7 +2405,7 @@ index 08a87f60..ba86ab15 100644
      var host_buf: [std.posix.HOST_NAME_MAX]u8 = undefined;
      const host = std.posix.gethostname(&host_buf) catch "mac";
      const short = host[0..@min(host.len, 64)];
-@@ -2254,8 +2384,8 @@ pub fn cmdWorker(io: std.Io, allocator: std.mem.Allocator, args: []const []const
+@@ -2254,8 +2442,8 @@ pub fn cmdWorker(io: std.Io, allocator: std.mem.Allocator, args: []const []const
          while (true) _ = try link.bells[0].wait();
      }
      log.info("[dist] worker: joined, waiting for the host to load a model\n", .{});
@@ -2284,7 +2416,7 @@ index 08a87f60..ba86ab15 100644
      // The host rings when it reads the hello, which it does when it first loads the model.
      _ = try link.bells[0].wait();
      try sendMsg(&link, Hello.here(short.len).msg(), 0);
-@@ -2267,7 +2397,7 @@ pub fn cmdWorker(io: std.Io, allocator: std.mem.Allocator, args: []const []const
+@@ -2267,7 +2455,7 @@ pub fn cmdWorker(io: std.Io, allocator: std.mem.Allocator, args: []const []const
      }
  }
  
@@ -2293,7 +2425,7 @@ index 08a87f60..ba86ab15 100644
  /// peeks, so the rings stay for `Bell.wait`.
  fn watchHost(b: Bell) void {
      var fds = [_]std.posix.pollfd{.{ .fd = b.fd, .events = std.posix.POLL.IN, .revents = 0 }};
-@@ -2290,7 +2420,7 @@ fn watchHost(b: Bell) void {
+@@ -2290,7 +2478,7 @@ fn watchHost(b: Bell) void {
      while (waited < 2000 and !cluster().stopping.load(.acquire)) : (waited += 20) crt.sleepMs(20);
      if (cluster().stopping.load(.acquire)) return;
      log.err("[dist] rank 0 left; this worker exits\n", .{});
@@ -2302,7 +2434,7 @@ index 08a87f60..ba86ab15 100644
  }
  
  /// One plan: finds and loads this Mac's part, then serves until rank 0 stops it (false) or
-@@ -2309,6 +2439,7 @@ fn servePlan(io: std.Io, allocator: std.mem.Allocator, link: *const Link, roots:
+@@ -2309,6 +2497,7 @@ fn servePlan(io: std.Io, allocator: std.mem.Allocator, link: *const Link, roots:
      if (idm[4] < 0 or idm[4] >= std.enums.values(dsv41_mod.TpSumMode).len) return error.DistBadMessage;
      pl.sum = @intCast(idm[4]);
      pl.head8 = idm[5] != 0;
@@ -2310,7 +2442,7 @@ index 08a87f60..ba86ab15 100644
      switch (pl.mode) {
          .pipeline => log.info("[dist] worker: {s} layers {d}..{d} of {d} (pipeline)\n", .{ name, pl.span.start, pl.span.end, pl.span.total }),
          .tensor => log.info("[dist] worker rank {d}: {s}, 1/{d} of every expert (tensor)\n", .{ link.rank, name, link.size }),
-@@ -2356,7 +2487,13 @@ fn servePlan(io: std.Io, allocator: std.mem.Allocator, link: *const Link, roots:
+@@ -2356,7 +2545,13 @@ fn servePlan(io: std.Io, allocator: std.mem.Allocator, link: *const Link, roots:
          log.err("[dist] worker: {s}\n", .{@errorName(err)});
          return err;
      };
@@ -2325,7 +2457,7 @@ index 08a87f60..ba86ab15 100644
          log.err("[dist] worker: {s}\n", .{@errorName(err)});
          return err;
      };
-@@ -2602,12 +2739,22 @@ pub fn makeDistOps(link: *const Link) abi.DistOps {
+@@ -2602,32 +2797,594 @@ pub fn makeDistOps(link: *const Link) abi.DistOps {
      };
  }
  
@@ -2350,11 +2482,14 @@ index 08a87f60..ba86ab15 100644
      sendAll(&self.link, .{
          OP_PLUGIN_TP,
          rows_i32,
-@@ -2616,18 +2763,555 @@ pub fn broadcastPluginTpStep(self: *Peer, mode: abi.Mode, logits: abi.Logits, po
-         @intFromEnum(mode),
+         @intCast(pos & 0x7fffffff),
+         @intCast(pos >> 31),
+-        @intFromEnum(mode),
++        @backingInt(mode),
          tok0,
-         @intFromEnum(logits),
+-        @intFromEnum(logits),
 -        0,
++        @backingInt(logits),
 +        @bitCast(slot),
      });
      if (tokens.len > 1) {
@@ -2366,6 +2501,7 @@ index 08a87f60..ba86ab15 100644
 +        for (1..self.link.size) |r| try sendNow(&self.link, .{ .ctx = head.suppress_mask.ctx }, @intCast(r));
 +    }
 +    self.exchanges += 1;
++    _ = cluster().steps.fetchAdd(1, .monotonic);
 +}
 +
 +/// Commit `kept` rows from the open verify. `accepted` excludes the anchor when the verify forwarded it.
@@ -2451,6 +2587,7 @@ index 08a87f60..ba86ab15 100644
 +    try sendNow(&self.link, head, 1);
 +    if (f.suppress_mask.ctx != null) try sendNow(&self.link, .{ .ctx = f.suppress_mask.ctx }, 1);
 +    self.exchanges += 1;
++    _ = cluster().steps.fetchAdd(1, .monotonic);
 +}
 +
 +/// Commit what each request of the open joint verify keeps, its anchor counted: at most a request's rows, eight.
@@ -2481,15 +2618,17 @@ index 08a87f60..ba86ab15 100644
 +    defer _ = mlx.mlx_array_free(a);
 +    for (1..self.link.size) |r| try sendNow(&self.link, a, @intCast(r));
      self.exchanges += 1;
- }
- 
++    _ = cluster().steps.fetchAdd(1, .monotonic);
++}
++
 +/// Host (rank 0): a request begins in `slot`, its caches made as `kv`.
 +pub fn openPluginTpSlot(self: *Peer, slot: u32, kv: *const KVCache, packed_reads: bool) !void {
 +    if (!self.ready) try self.awaitReady();
++    cluster().peer_wait.armed.store(true, .release);
 +    const q = kv.config;
 +    const reserve = std.math.lossyCast(i32, kv.reserve_tokens);
 +    const limit = std.math.lossyCast(i32, kv.grow_limit);
-+    sendAll(&self.link, .{ OP_PLUGIN_TP_OPEN, @bitCast(slot), @intFromEnum(q.scheme), q.bits, @intCast(q.group_size), reserve, limit, @intFromBool(packed_reads) });
++    sendAll(&self.link, .{ OP_PLUGIN_TP_OPEN, @bitCast(slot), @backingInt(q.scheme), q.bits, @intCast(q.group_size), reserve, limit, @intFromBool(packed_reads) });
 +}
 +
 +/// Host (rank 0): the prompt in `slot` is in.
@@ -2777,6 +2916,17 @@ index 08a87f60..ba86ab15 100644
 +    }
 +};
 +
++test "dist: a worker refuses to begin from a kept prompt it lacks, and a step past what it holds, by name" {
++    const s = mlx.gpuStream();
++    var t: TpSlots = .{ .a = std.testing.allocator, .io = std.testing.io, .layers = 1 };
++    defer t.deinit();
++    const restore: Msg = .{ OP_PLUGIN_TP_RESTORE, 1, 7, 54775, 0, 1, 0, 0 };
++    try std.testing.expectError(error.DistPeerDiverged, t.restore(restore, s)); // no such slot
++    try t.open(.{ OP_PLUGIN_TP_OPEN, 1, 0, 0, 0, 0, 0, 0 });
++    try std.testing.expectError(error.DistPeerDiverged, t.restore(restore, s)); // no such key
++    try std.testing.expectError(error.DistPeerDiverged, t.at(1, 54775, s));
++}
++
 +fn workerPluginTpVerifyJoint(link: *const Link, bound: *const plugin_driver.Bound, live: *TpSlots, m: Msg, vocab: u32, s: mlx.mlx_stream, io: std.Io) !JointHead {
 +    if (link.size != 2 or m[1] < 2 or m[1] > TP_VERIFY_JOINT_MAX_SLOTS or m[2] < m[1] or m[2] > TP_VERIFY_JOINT_MAX_TOTAL or
 +        (m[3] != 0 and m[3] != 1 and m[3] != 3))
@@ -2900,15 +3050,15 @@ index 08a87f60..ba86ab15 100644
 +    try std.testing.expectError(error.DistPeerDiverged, JointFinish.parse(m, null));
 +    try std.testing.expectError(error.DistPeerDiverged, JointFinish.parse(jointFinishMsg(h.slots[0..3], &.{ 1, 1, 1 }), got));
 +    try std.testing.expectError(error.DistPeerDiverged, JointFinish.parse(jointFinishMsg(&.{ 0, 7, 3, 0xffff_fffe }, &.{ 1, 1, 1, 1 }), got));
-+}
-+
+ }
+ 
  /// Worker (`rank > 0`): loads a tensor-sharded `ModelTable.dist` plugin and runs lockstep forwards on `OP_PLUGIN_TP`.
 -fn servePluginTensor(io: std.Io, allocator: std.mem.Allocator, link: *const Link, dir: []const u8, config: *model_mod.ModelConfig) !bool {
 +fn servePluginTensor(io: std.Io, allocator: std.mem.Allocator, link: *const Link, dir: []const u8, config: *model_mod.ModelConfig, ergo_costs: [2]i32) !bool {
      const fail = struct {
          fn send(l: *const Link, code: i32) void {
              sendMsg(l, .{ MAGIC, code, 0, 0, 0, 0, 0, 0 }, 0) catch {};
-@@ -2658,27 +3342,110 @@ fn servePluginTensor(io: std.Io, allocator: std.mem.Allocator, link: *const Link
+@@ -2658,27 +3415,112 @@ fn servePluginTensor(io: std.Io, allocator: std.mem.Allocator, link: *const Link
          const n_lay = layout_fn(&b_cfg.parsed, null, &layout_buf, layout_buf.len);
          if (n_lay > 0) cache_layers = n_lay;
      }
@@ -2933,6 +3083,8 @@ index 08a87f60..ba86ab15 100644
 +    var live: TpSlots = .{ .a = allocator, .io = io, .layers = cache_layers };
 +    defer live.deinit();
 +    var joint: ?JointHead = null;
++    cluster().peer_wait.armed.store(true, .release);
++    defer cluster().peer_wait.armed.store(false, .release);
      while (true) {
          const m = try recvMsg(link, 0);
 +        if (live.store) |*x| x.reap();
@@ -3028,7 +3180,7 @@ index 08a87f60..ba86ab15 100644
              OP_PLUGIN_TP => {
                  if (m[1] <= 0 or m[2] < 0 or m[3] < 0) return error.DistBadMessage;
                  const rows: u32 = @intCast(m[1]);
-@@ -2699,27 +3466,38 @@ fn servePluginTensor(io: std.Io, allocator: std.mem.Allocator, link: *const Link
+@@ -2699,27 +3541,38 @@ fn servePluginTensor(io: std.Io, allocator: std.mem.Allocator, link: *const Link
                      for (0..rows) |i| tok_buf.items[i] = @intCast(raw_ids[i]);
                  }
  
@@ -3083,7 +3235,7 @@ index 08a87f60..ba86ab15 100644
                      .logits = logits_mode,
                      .want_hidden = logits_mode == .none,
                      .rows = rows,
-@@ -2728,7 +3506,7 @@ fn servePluginTensor(io: std.Io, allocator: std.mem.Allocator, link: *const Link
+@@ -2728,7 +3581,7 @@ fn servePluginTensor(io: std.Io, allocator: std.mem.Allocator, link: *const Link
                      .positions = .of(&positions),
                      .caches = .of(&handles),
                      .cache_ops = &cache_ops.ops,
@@ -3092,7 +3244,7 @@ index 08a87f60..ba86ab15 100644
                  };
                  var out: abi.ForwardOut = .{};
                  const v = bound.table.forward(bound.model, &f, &out);
-@@ -2744,14 +3522,18 @@ fn servePluginTensor(io: std.Io, allocator: std.mem.Allocator, link: *const Link
+@@ -2744,14 +3597,18 @@ fn servePluginTensor(io: std.Io, allocator: std.mem.Allocator, link: *const Link
                      if (out.hidden.ctx != null) _ = mlx.mlx_array_free(.{ .ctx = out.hidden.ctx });
                      if (out.draft_probs.ctx != null) _ = mlx.mlx_array_free(.{ .ctx = out.draft_probs.ctx });
                  }
@@ -3114,7 +3266,17 @@ index 08a87f60..ba86ab15 100644
              },
              else => return error.DistBadMessage,
          }
-@@ -3255,6 +4037,16 @@ test "deviceMatrixJson: each row names the local device, the diagonal is null" {
+@@ -2816,6 +3673,9 @@ fn load(io: std.Io, allocator: std.mem.Allocator, dir: []const u8, config: *mode
+ }
+ 
+ fn evalOne(a: mlx.mlx_array) !void {
++    const w = &cluster().peer_wait;
++    w.begin(crt.monotonicMs());
++    defer w.end();
+     try mlx.check(mlx.mlx_array_eval(a));
+ }
+ 
+@@ -3255,6 +4115,16 @@ test "deviceMatrixJson: each row names the local device, the diagonal is null" {
      try std.testing.expectEqualStrings("[[null,\"rdma_en1\"],[\"rdma_en1\",null]]", j);
  }
  
@@ -3201,7 +3363,7 @@ index 0e2cbbdd..f068ab4b 100644
      // (live: "skipped oversized" + "committed N/M" were the SAME
      // event and the cache looked healthy while a 122k session re-prefilled
 diff --git a/src/engines/mlx/decode.zig b/src/engines/mlx/decode.zig
-index c5d40856..4a5b0d26 100644
+index c5d40856..f0875e83 100644
 --- a/src/engines/mlx/decode.zig
 +++ b/src/engines/mlx/decode.zig
 @@ -34,6 +34,8 @@ const native_group = @import("spec/native_group.zig");
@@ -3267,6 +3429,14 @@ index c5d40856..4a5b0d26 100644
      gen.observeSerialTick();
      if (Planner.enabled()) {
          if (slot.planner_force_plain) gen.mtp_planner_plain_ticks += 1;
+@@ -488,6 +514,7 @@ test "a batched row whose per-tick guard fails errors alone and the tick returns
+     var gen: Generator = undefined;
+     gen.mtp_planner_owned = false;
+     gen.speech = null;
++    gen.dflash = null;
+     gen.spec_disabled_runtime = true;
+     gen.mtp_adaptive.sticky_serial = false;
+     gen.generated_ids = .empty;
 diff --git a/src/engines/mlx/dispatch.zig b/src/engines/mlx/dispatch.zig
 index dc0dee91..2de162f3 100644
 --- a/src/engines/mlx/dispatch.zig
@@ -8623,7 +8793,7 @@ index 155a29e8..1e68d7e4 100644
      mtp_group_calibration: @import("spec/mtp_group_planner.zig").Calibration = .{},
      /// What a DSpark group round's verify costs on this model (`spec/dspark_group.zig`). Inference thread only.
 diff --git a/src/env.zig b/src/env.zig
-index 7206ab6e..eafacc99 100644
+index 7206ab6e..f81d093a 100644
 --- a/src/env.zig
 +++ b/src/env.zig
 @@ -262,7 +262,7 @@ fn diagToken(comptime n: []const u8) []const u8 {
@@ -8732,7 +8902,7 @@ index 7206ab6e..eafacc99 100644
      pub const DECODE_PROFILE: Var = .{ .kind = .diag, .type = .flag, .default = "off", .owner = "engines/mlx/diag", .since = "26.7.10", .doc = "per-layer decode profile (syncs every layer)" };
      pub const DFLASH_TRACE: Var = .{ .kind = .diag, .type = .flag, .default = "off", .owner = "engines/mlx/spec/mtp", .since = "26.8.5", .doc = "DFlash per-round trace (exactly 1)" };
      pub const DISPATCH_PROBE: Var = .{ .kind = .diag, .type = .int, .default = "0", .owner = "engines/mlx/diag", .since = "26.7.12", .doc = "count the dispatches of N decode steps" };
-+    pub const DIST_STALL_S: Var = .{ .kind = .diag, .type = .int, .default = "60", .owner = "engines/mlx/cluster", .since = "unreleased", .doc = "seconds a rank's GPU may wait in one sum before the rank exits" };
++    pub const DIST_STALL_S: Var = .{ .kind = .diag, .type = .int, .default = "60", .owner = "engines/mlx/cluster", .since = "unreleased", .doc = "seconds a rank may wait on another, on the GPU or the CPU, before it exits" };
      pub const DSPARK_PROFILE: Var = .{ .kind = .diag, .type = .flag, .default = "off", .owner = "plugins/deepseek_v4", .since = "26.7.12", .doc = "DeepSeek-V4 DSpark per-round profile" };
      pub const DSPARK_TRACE: Var = .{ .kind = .diag, .type = .flag, .default = "off", .owner = "plugins/deepseek_v4", .since = "26.7.12", .doc = "DeepSeek-V4 DSpark draft trace" };
      pub const DSV41_TAP_DIR: Var = .{ .kind = .diag, .type = .text, .default = "unset (no tap)", .owner = "plugins/deepseek_v41", .since = "unreleased", .doc = "calibration tap directory for the built-in DeepSeek-V4.1 ablation stream tap: each prompt forward's per-layer stream means (its last rows) as tap-<stamp>.npy beside its .json sidecar, the dir 0700, the files 0600; a bare token or =0 leaves it off" };
@@ -9218,7 +9388,7 @@ index 7af0268f..fffb7c64 100644
  /// vocab, else the loaded BPE tokenizer (an engine model's `tok` is an empty stub).
  /// `add_special` reaches llama.cpp only.
 diff --git a/src/kernels/digests.txt b/src/kernels/digests.txt
-index 486feba4..442a6f74 100644
+index 486feba4..d117d6a6 100644
 --- a/src/kernels/digests.txt
 +++ b/src/kernels/digests.txt
 @@ -135,7 +135,7 @@ d7c6b61388b37edabe03e268e0dce27a5c01a18329761bace4752ef4187d39f0  kernels/moe/pr
@@ -9230,7 +9400,7 @@ index 486feba4..442a6f74 100644
  821225f6e7b1c60599ce911be6133a80ffce9b345141fe030b0982df0af04548  kernels/norms/add_norm_mod_delta.metal
  37834797cfa4d690875abb2152d270959b9601f01635ed5368a30adb5c446d68  kernels/norms/add_norm_mod_store.metal
  652b7793be1c57978278b47b2f9a08d3a1ba25fab0bf699b2bc4d58be19e8511  kernels/norms/add_norm_moe_delta.metal
-@@ -558,3 +558,53 @@ eedd842de3209d30187ed6fccb91121efe9f7f520e101f8fa822ecb6a2f37ccc  plugins/ming_t
+@@ -558,3 +558,54 @@ eedd842de3209d30187ed6fccb91121efe9f7f520e101f8fa822ecb6a2f37ccc  plugins/ming_t
  f0f4b2f656fd31477dcaf6cbf7a191fbf1cf63356834c10138998342bdfb2a3b  plugins/acestep/kernels/sliding_attn.metal
  971b4b83fe167c172f4bc5eb02ccc90297680aaa7002419caccb5bc75c20905a  plugins/acestep/kernels/snake_beta_log.metal
  b870f9a298cd6f1fe832216feb58cb05a1554e4d021c6e9b95fa24fc150d58bc  plugins/acestep/kernels/snake_res_beta_log.metal
@@ -9260,6 +9430,7 @@ index 486feba4..442a6f74 100644
 +3f75116e46d8f8e17dd1099a25d45e410fce7d81e63e7e096249ded0f33e745d  plugins/ergo/kernels/sparse_mul.metal
 +204f31d8a5fe50f4532d18d2f564fd4a5e73057aff1ea2278aade7655fb19e24  plugins/ergo/kernels/sparse_nax.metal
 +c7ae87c18422f49491e8a42cd560dabbfeb2d8c1a00a6b37be0714d4fe9f414e  plugins/ergo/kernels/sparse_nax_header.metal
++a7569504c9da463790ee89b42051cd64d02cfd700985d706723969f0b2da501b  plugins/ergo/kernels/sparse_outs.metal
 +054e734efe4d1382ddc35b22b271a2c44ec37550af7dfa89c40df6460f9e511a  plugins/ergo/kernels/sum_q8_pack.metal
 +bb7767babba49255e6dbdc7671e87d276c6e84241f35e8b168da6e0f3b4bf3cb  plugins/ergo/kernels/sum_q8_unpack.metal
 +14775ac96a584ce0970987d28a0540f6c65b870dbbd1bcc638b71d4f9455b661  plugins/ergo/kernels/sum_wide_pack.metal
@@ -9365,6 +9536,81 @@ index 63d5cd75..47a7dc00 100644
      try testing.expectEqual(.errored, @import("../../engines/mlx/step.zig").prefillAdmitted(&h.sch, s));
      try testing.expectEqual(@as(u64, 0), h.sch.promise_ledger.promised);
      try testing.expectEqual(@as(u64, 0), s.memory_promised);
+diff --git a/src/plugins/deepseek_v41/numerics.zig b/src/plugins/deepseek_v41/numerics.zig
+index 5b59fc4a..5fc78190 100644
+--- a/src/plugins/deepseek_v41/numerics.zig
++++ b/src/plugins/deepseek_v41/numerics.zig
+@@ -72,6 +72,70 @@ pub const kill_levers = [_]struct { []const u8, KvEffect }{
+     .{ "MLX_SERVE_MING_FUSED", .other_model },
+     .{ "MLX_SERVE_INKLING2_FUSED", .other_model },
+     .{ "MLX_SERVE_INKLING2_TREE", .other_model },
++    .{ "ERGO_TIMES", .other_model },
++    .{ "ERGO_VERIFY_PIPELINE", .other_model },
++    .{ "ERGO_DSPARK_MAX", .other_model },
++    .{ "ERGO_DSPARK_BLOCK", .other_model },
++    .{ "ERGO_DSPARK_LOG", .other_model },
++    .{ "ERGO_DSPARK_BRANCH_LOG", .other_model },
++    .{ "ERGO_DSPARK_SPARSE", .other_model },
++    .{ "ERGO_DSPARK_FIRST_GATE", .other_model },
++    .{ "ERGO_DSPARK_LATE_DRAW", .other_model },
++    .{ "ERGO_DSPARK_NUCLEUS", .other_model },
++    .{ "ERGO_DSPARK_CATCHUP", .other_model },
++    .{ "ERGO_DSPARK_TIMES", .other_model },
++    .{ "ERGO_ROUND_CLOCK", .other_model },
++    .{ "ERGO_TP_COPY", .other_model },
++    .{ "ERGO_TP_COPY_MAX", .other_model },
++    .{ "ERGO_TP_COPY_LOG", .other_model },
++    .{ "ERGO_SORT", .other_model },
++    .{ "ERGO_SHARED_BALANCE", .other_model },
++    .{ "ERGO_BALANCE_LOG", .other_model },
++    .{ "ERGO_ROUTE_LOG", .other_model },
++    .{ "ERGO_FEW_ROUTE_PACK", .other_model },
++    .{ "ERGO_TFQ_FEW_A16", .other_model },
++    .{ "ERGO_TFQ_FEW_A8", .other_model },
++    .{ "ERGO_DENSE_FEW_F32", .other_model },
++    .{ "ERGO_HEAD_FEW", .other_model },
++    .{ "ERGO_PROJECTION_FEW", .other_model },
++    .{ "ERGO_GATHER_ROWS", .other_model },
++    .{ "ERGO_TFQ_BANK_VIEW", .other_model },
++    .{ "ERGO_TFQ_EXPERT_ROUTE", .other_model },
++    .{ "ERGO_TFQ_EXPERT_SPLIT4", .other_model },
++    .{ "ERGO_WIDE_8BIT_SCALES", .other_model },
++    .{ "ERGO_WIDE_ROWS", .other_model },
++    .{ "ERGO_TFQ_SHUFFLE", .other_model },
++    .{ "ERGO_TFQ_ALU", .other_model },
++    .{ "ERGO_TFQ_INLINE_PLAN", .other_model },
++    .{ "ERGO_LONG_ROWS", .other_model },
++    .{ "ERGO_KV_RINGS_DENSE", .other_model },
++    .{ "ERGO_SPARSE_DOWN", .other_model },
++    .{ "ERGO_SPARSE_OUT", .other_model },
++    .{ "ERGO_SPARSE_PROMPT_TENSOR", .other_model },
++    .{ "ERGO_TFQ_PROMPT_64", .other_model },
++    .{ "ERGO_TFQ_PROMPT_128", .other_model },
++    .{ "ERGO_TFQ_PROMPT_ROWS", .other_model },
++    .{ "ERGO_TFQ_PROMPT_64_ROWS", .other_model },
++    .{ "ERGO_TFQ_PROMPT_SCRATCH", .other_model },
++    .{ "ERGO_FUSE_QKV", .other_model },
++    .{ "ERGO_FUSE_ROUTE", .other_model },
++    .{ "ERGO_ROUTER_FEW", .other_model },
++    .{ "ERGO_SANDWICH_WIDE", .other_model },
++    .{ "ERGO_MERGE_CAST", .other_model },
++    .{ "ERGO_SPARSE_LIVE_SPLIT", .other_model },
++    .{ "ERGO_ROUTE_WIDE", .other_model },
++    .{ "ERGO_ADD_PACK_WIDE", .other_model },
++    .{ "ERGO_FUSE_ROUTE_ROT", .other_model },
++    .{ "ERGO_FUSE_SUM_PACK", .other_model },
++    .{ "ERGO_FUSED_NORMS", .other_model },
++    .{ "ERGO_VERIFY_SUM_BITS", .other_model },
++    .{ "ERGO_PROMPT_SUM_BITS", .other_model },
++    .{ "ERGO_PROMPT_SUM_Q8", .other_model },
++    .{ "ERGO_PROMPT_SUM_OVERLAP", .other_model },
++    .{ "ERGO_PROMPT_PAIR", .other_model },
++    .{ "ERGO_PROMPT_W8A8", .other_model },
++    .{ "ERGO_DECODE_PIPELINE", .other_model },
++    .{ "ERGO_F32", .other_model },
+ };
+ 
+ fn classified(name: []const u8) bool {
 diff --git a/src/plugins/ergo/AGENTS.md b/src/plugins/ergo/AGENTS.md
 new file mode 100644
 index 00000000..48c30aad
@@ -11196,7 +11442,7 @@ index 00000000..05f3dc7c
 +    main()
 diff --git a/src/plugins/ergo/bench/experiments.md b/src/plugins/ergo/bench/experiments.md
 new file mode 100644
-index 00000000..cae0e282
+index 00000000..d3949859
 --- /dev/null
 +++ b/src/plugins/ergo/bench/experiments.md
 @@ -0,0 +1,65 @@
@@ -15130,10 +15376,10 @@ index 00000000..8d5baf1a
 +}
 diff --git a/src/plugins/ergo/contract.zig b/src/plugins/ergo/contract.zig
 new file mode 100644
-index 00000000..6d554701
+index 00000000..7f6685c0
 --- /dev/null
 +++ b/src/plugins/ergo/contract.zig
-@@ -0,0 +1,643 @@
+@@ -0,0 +1,663 @@
 +//! Ergo A8 experts and affine-8 projections against float64 dots.
 +
 +const std = @import("std");
@@ -15172,6 +15418,7 @@ index 00000000..6d554701
 +    .source = tfq.expert_source,
 +    .header = tfq.expert_header,
 +    .tg_bytes = 0,
++    .min_gen = 15,
 +};
 +const expert_tensor = metal.Launch{
 +    .name = "ergo_tfq_expert_tensor",
@@ -15283,7 +15530,8 @@ index 00000000..6d554701
 +            @memset(words[i * words_in_tile ..][0..words_in_tile], if (oneTile(i)) 0xFFFFFFFF else 0);
 +        const is_few = p.launch == &few;
 +        const bm: usize = @intCast(p.bm);
-+        const padded = s.rows + if (p.a16()) 0 else if (is_few) 8 else bm;
++        // MLX binds an input of fewer than eight elements as `constant`; a real launch's are never that small.
++        const padded = if (p.a16()) @max(4, s.rows) else s.rows + if (is_few) 8 else bm;
 +        p.x = try a.alloc(f64, padded * s.k);
 +        p.meta = try a.alloc(f64, padded * nb * 2);
 +        var prng = std.Random.DefaultPrng.init(seed);
@@ -15320,7 +15568,7 @@ index 00000000..6d554701
 +                tiles[i * 3 + 2] = @floatFromInt(@min(bm, s.rows - i * bm));
 +            }
 +        }
-+        const scales = try a.alloc(f64, s.n / block * nb * @as(usize, if (is_few) 2 else 1));
++        const scales = try a.alloc(f64, @max(8, s.n / block * nb * @as(usize, if (is_few) 2 else 1)));
 +        @memset(scales, 1);
 +        p.args = .{
 +            try p.rig.inputRaw(.uint32, &.{@intCast(words.len)}, std.mem.sliceAsBytes(words)),
@@ -15364,7 +15612,25 @@ index 00000000..6d554701
 +            w.* = spec.sumIn(.none, .sequential, ts);
 +            m.* = 0;
 +            for (ts) |v| m.* += @abs(v);
++            if (p.a16()) m.* = p.products(i);
 +        }
++    }
++
++    /// The size of what an A16 output adds: its products round one by one, where A8's integer dots are exact.
++    fn products(p: *const Prompt, i: usize) f64 {
++        const s = p.shape;
++        const row = i / s.n;
++        const col = i % s.n;
++        const nb = depth(s);
++        var sum: f64 = 0;
++        for (0..nb) |bc| {
++            const scale = @abs(unit * p.meta[(row * nb + bc) * 2]);
++            for (0..block) |j| {
++                const tile = (col / block * nb + bc) * 64 + j / 16 * 8 + (col % block) / 16;
++                sum += scale * @abs(@as(f64, @floatFromInt(code(tile, (col % 16) * 16 + j % 16))) * p.x[row * s.k + bc * block + j]);
++            }
++        }
++        return sum;
 +    }
 +
 +    pub fn simulate(p: *const Prompt, acc: spec.Accum, order: spec.Order, out: []f64) !void {
@@ -17233,10 +17499,10 @@ index 00000000..2a6f3d1a
 +}
 diff --git a/src/plugins/ergo/experiments_contract.zig b/src/plugins/ergo/experiments_contract.zig
 new file mode 100644
-index 00000000..261e2310
+index 00000000..a15cc043
 --- /dev/null
 +++ b/src/plugins/ergo/experiments_contract.zig
-@@ -0,0 +1,520 @@
+@@ -0,0 +1,521 @@
 +const std = @import("std");
 +const mlx = @import("../../mlx/ffi.zig");
 +const kc = @import("../../sdk/testing/kernel_contract/root.zig");
@@ -17263,6 +17529,7 @@ index 00000000..261e2310
 +    .source = source("plugins/ergo/kernels/sandwich_wide.metal"),
 +    .tg_bytes = 128,
 +    .offline = false,
++    .min_gen = 15,
 +};
 +
 +const pack = metal.Launch{
@@ -17742,10 +18009,10 @@ index 00000000..261e2310
 +        }, null);
 +    }
 +    const wide_shapes = [_]Shape{ .{ .rows = 64, .n = 64, .k = 64 }, .{ .rows = 65, .n = 128, .k = 64 } };
-+    for ([_]usize{ 10, 12 }) |bits| {
-+        for ([_]Kind{ .pack, .unpack }, [_]*const metal.Launch{ &pack_wide, &unpack_wide }) |kind, launch| {
++    inline for ([_]usize{ 10, 12 }) |bits| {
++        inline for ([_]Kind{ .pack, .unpack }, [_]*const metal.Launch{ &pack_wide, &unpack_wide }) |kind, launch| {
 +            try set.add(Trial, .{ .rig = .init(set.a), .launch = launch, .kind = kind, .bits = bits, .arena = .init(set.a) }, .{
-+                .name = try std.fmt.allocPrint(set.a, "{s} Q{d}", .{ launch.name, bits }),
++                .name = std.fmt.comptimePrint("{s} Q{d}", .{ launch.name, bits }),
 +                .accum = .none,
 +                .depth = depth,
 +                .ops = 32,
@@ -23778,10 +24045,10 @@ index 00000000..8ea33a92
 +}
 diff --git a/src/plugins/ergo/sparse_contract.zig b/src/plugins/ergo/sparse_contract.zig
 new file mode 100644
-index 00000000..ca3e1814
+index 00000000..85032adb
 --- /dev/null
 +++ b/src/plugins/ergo/sparse_contract.zig
-@@ -0,0 +1,208 @@
+@@ -0,0 +1,211 @@
 +//! The sparse second products against a float64 decoder: from the list of live neurons, and a prompt's on the tensor units.
 +
 +const std = @import("std");
@@ -23799,6 +24066,7 @@ index 00000000..ca3e1814
 +    .source = tfq.sparse_mul.source,
 +    .header = tfq.sparse_mul.header,
 +    .tg_bytes = tfq.sparse_groups * 64 * 16,
++    .min_gen = 15,
 +};
 +const tensor = metal.Launch{
 +    .name = "ergo_tfq_sparse_nax",
@@ -23874,7 +24142,9 @@ index 00000000..ca3e1814
 +        var prng = std.Random.DefaultPrng.init(seed);
 +        const rng = prng.random();
 +        const nb = s.k / block;
-+        const slabs = try a.alloc(u32, nb * 2);
++        // Room for eight elements: MLX binds fewer as `constant`, which no real bank is small enough to meet.
++        const slabs = try a.alloc(u32, @max(8, nb * 2));
++        @memset(slabs, 0);
 +        var at: u32 = 0;
 +        for (0..nb) |i| {
 +            const rate: u32 = 4 + @as(u32, @intCast((seed + i * 2) % 5));
@@ -23921,7 +24191,7 @@ index 00000000..ca3e1814
 +        for (0..nt) |i| tiles[i * 3 ..][0..3].* = .{ 0, @intCast(i * 64), @intCast(@min(64, s.rows - i * 64)) };
 +        p.args = .{
 +            try p.rig.inputRaw(.uint16, &.{@intCast(codes.len)}, std.mem.sliceAsBytes(codes)),
-+            try p.rig.inputRaw(.uint32, &.{ 1, @intCast(nb), 2 }, std.mem.sliceAsBytes(slabs)),
++            try p.rig.inputRaw(.uint32, &.{ 1, @intCast(slabs.len / 2), 2 }, std.mem.sliceAsBytes(slabs)),
 +            try p.rig.input(.int8, &.{ @intCast(p.padded()), k }, p.x),
 +            try p.rig.input(.float32, &.{ @intCast(p.padded()), @intCast(nb), 2 }, p.meta),
 +            try p.rig.inputRaw(.uint32, &.{ @intCast(nt), 3 }, std.mem.sliceAsBytes(tiles)),

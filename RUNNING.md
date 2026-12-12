@@ -153,11 +153,13 @@ If one Mac's server quits or freezes in the middle of an answer, the other's end
 
 ## If it goes quiet
 
-**It's most likely writing a long tool call.** The server sends a tool call only once it's whole, so an agent writing a large file sees nothing but keepalives meanwhile. One of ours was 10,311 tokens and took three and a half minutes. The first Mac's log says nothing during an answer either.
+**It's most likely writing a long tool call.** The server sends a tool call only once it's whole, so an agent writing a large file sees nothing but keepalives meanwhile. One of ours was 10,311 tokens and took three and a half minutes.
 
-**Look at the second Mac's window.** While Ergo writes with drafting on, it prints a `tensor forward` line for most steps, several a second. If they're still coming, leave it alone.
+**Look at the first Mac's log,** `~/ergo/run/host.log`. While Ergo reads or writes, it adds a line like `[dist] working: 276 steps in the last 30 s` about every 30 seconds. If they're still coming, leave it alone.
 
-**If a request is open and those lines have stopped for a minute or more,** it's stuck. Run this on each Mac before stopping anything, since a restart overwrites the log:
+**If one Mac stops responding,** the other gives up after about a minute and the request ends with an error. Start both again.
+
+**If a request is open, those lines have stopped for two minutes and neither server has ended,** it's stuck. Run this on each Mac before stopping anything, since a restart overwrites the log:
 
 ```sh
 sh ~/ergo/ergo.sh dump
