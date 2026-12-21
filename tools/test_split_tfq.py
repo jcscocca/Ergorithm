@@ -11,6 +11,7 @@ from pathlib import Path
 import numpy as np
 
 import prune_hf
+import shared_balance
 import split_tfq
 import tfp6
 
@@ -23,6 +24,7 @@ CONFIG = {
     "num_experts_per_tok": 2,
     "num_hidden_layers": 3,
     "num_dense_blocks": 1,
+    "shared_intermediate_size": 128,
     "num_attention_heads": HEADS,
     "num_key_value_heads": KV,
     "head_dim": HD,
@@ -201,6 +203,32 @@ class SplitTest(unittest.TestCase):
         for owners in ([0] * E, [0, 1, 0, 1, 0], [0, 1, 0, 1, 0, 2], [0, 0, 0, 0, 1, 1]):
             with self.assertRaisesRegex(SystemExit, "must give each"):
                 self.whole(0, *self.placement(owners))
+
+    def test_shared_balance(self):
+        """Each folder gets the other rank's half of the shared experts, and refuses halves that are not a pair."""
+        folders, tensors = zip(*(self.whole(r) for r in (0, 1)))
+        with contextlib.redirect_stdout(io.StringIO()):
+            shared_balance.make(*folders)
+            shared_balance.make(*folders, check=True)
+        digests = []
+        for folder, own, peer in zip(folders, tensors, tensors[::-1]):
+            path = folder / shared_balance.NAME
+            _, entries, start = prune_hf.read_header(path)
+            raw = path.read_bytes()[start:]
+            digests.append(raw[slice(*entries.pop(shared_balance.MANIFEST)["data_offsets"])])
+            self.assertEqual(set(entries), {k for layer in (1, 2) for k in shared_balance.keys(layer)[1:]})
+            for name, e in entries.items():
+                self.assertEqual(raw[slice(*e["data_offsets"])], peer[name].tobytes())
+                self.assertNotEqual(own[name].tobytes(), peer[name].tobytes())
+        self.assertNotEqual(*digests)
+        with self.assertRaisesRegex(ValueError, "expected rank 0"):
+            shared_balance.make(*folders[::-1])
+        path = folders[0] / shared_balance.NAME
+        data = bytearray(path.read_bytes())
+        data[-1] ^= 1
+        path.write_bytes(data)
+        with self.assertRaisesRegex(ValueError, "payload differs"):
+            shared_balance.make(*folders, check=True)
 
     def edit(self, layer, at, data):
         with open(self.src / f"moe_L{layer:02d}.tffp6", "r+b") as f:

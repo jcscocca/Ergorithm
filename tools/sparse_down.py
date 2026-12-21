@@ -9,12 +9,12 @@ or neuron_order.py makes it.
 import argparse
 import concurrent.futures
 import hashlib
+import http.client
 import json
 import os
 import struct
 import threading
 import time
-import urllib.error
 import urllib.request
 
 import numpy as np
@@ -44,7 +44,7 @@ class Files:
                     with self.lock:
                         self.at[name] = r.geturl()
                     return data
-            except (OSError, urllib.error.URLError) as error:
+            except (OSError, http.client.HTTPException) as error:
                 with self.lock:
                     self.at.pop(name, None)
                 print(f'{time.strftime("%T")} trying again: {str(error)[:100]}', flush=True)

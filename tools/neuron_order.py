@@ -20,11 +20,11 @@ Needs numpy and scipy. Each finished layer is saved in --work, so it picks up wh
 import argparse
 import concurrent.futures
 import hashlib
+import http.client
 import json
 import os
 import struct
 import time
-import urllib.error
 import urllib.request
 
 import numpy as np
@@ -46,7 +46,7 @@ def get(url, start=None, size=None):
                 if start is not None and (r.status != 206 or len(data) != size):
                     raise OSError(f'status {r.status}, {len(data):,} of {size:,} bytes')
                 return data
-        except (OSError, urllib.error.URLError) as error:
+        except (OSError, http.client.HTTPException) as error:
             print(f'{time.strftime("%T")} trying again: {str(error)[:100]}', flush=True)
             time.sleep(min(60, 2 ** attempt))
     raise SystemExit(f'gave up on {url}; run this again to carry on')

@@ -155,7 +155,7 @@ def pack(draft_dir, target_dir, out, bits=4, head_bits=4):
             for row in range(0, shape[0], TILE_ROWS):
                 tile = data[row:row + TILE_ROWS]
                 chunks = affine(to_f32(tile, src.info(key)["dtype"]), width) if width else (tile,)
-                for dst, chunk in zip(names, chunks, strict=True):
+                for dst, chunk in zip(names, chunks):
                     lo = header[dst]["data_offsets"][0]
                     f.seek(start + lo + row * chunk[0].nbytes)
                     f.write(chunk.tobytes())
