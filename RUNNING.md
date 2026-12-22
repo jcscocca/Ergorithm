@@ -20,7 +20,7 @@ This puts all of Ergo, at about 3 bits, on two Macs joined by a Thunderbolt cabl
 git clone https://github.com/jcscocca/Ergorithm
 git clone https://github.com/ddalcu/mlx-serve
 cd mlx-serve
-git checkout 89fa01a9
+git checkout v26.12.6
 git submodule update --init
 brew install cmake webp
 git apply --whitespace=nowarn ../Ergorithm/patches/mlx-serve-ergo.patch
@@ -32,7 +32,7 @@ sh ../Ergorithm/tools/bundle.sh . ../mlx-serve-ergo
 
 If `build-mlx.sh` says the Metal compiler is missing, run `xcodebuild -downloadComponent MetalToolchain`.
 
-On **both** Macs, make a folder `~/ergo` with the contents of `tools/` and the `mlx-serve-ergo` folder. Copy `ergo.env.example` to `ergo.env` there and set the two values. With two cables, `DEVICE` is both ports' devices: `rdma_en3,rdma_en4`.
+On **both** Macs, make a folder `~/ergo` with the contents of `tools/` and the `mlx-serve-ergo` folder. Copy `ergo.env.example` to `ergo.env` there and set the two values. With two cables, `DEVICE` is both ports' devices, joined by a plus and in the same cable order on both Macs: `rdma_en3+rdma_en4`.
 
 ## 2. Prepare the model
 
@@ -180,9 +180,4 @@ It saves what that server is doing to a file in `~/ergo/run` and changes nothing
   - **`CHUNK=2048`** reads prompts 2,048 tokens at a time instead of 4,096. On a replay of real four-agent work it finished about 9% sooner, because each agent waits less while another's prompt is read. One request reading a long prompt alone is about 5% slower. The model's answers are the same either way.
   - **`DISK=40GB`** keeps conversations that no longer fit in memory on the SSD, up to about 40 GB on each Mac. It saves nothing that would leave less than 10 GB free.
 - **A sharper draft model:** a line `export ERGO_DSPARK_TEMP=0.8` in `ergo.env` on both Macs gives 2 to 3% more while thinking and 1 to 2% on answers; short agent turns were mixed. Ergo's answers keep the same odds. It's off by default because we found it on the last day.
-- **Newer mlx-serve fixes aren't in the patch.** It's against `89fa01a9`. Since then mlx-serve has fixed several things in code we use:
-  - **A truncated model file:** it now fails by name instead of crashing ([#1595](https://github.com/ddalcu/mlx-serve/pull/1595)).
-  - **Saved conversations:** they're written to the SSD before the model unloads ([#1557](https://github.com/ddalcu/mlx-serve/pull/1557)).
-  - **Early requests:** `/health` says "warming" until start-up timing ends ([#1543](https://github.com/ddalcu/mlx-serve/pull/1543)).
-  - **A second Mac that leaves:** it now ends the other's wait ([#1559](https://github.com/ddalcu/mlx-serve/pull/1559)); our patch handles that its own way, as [Stopping it](#stopping-it) says.
-  - **Drafts past the end of text:** they could be saved into the conversation ([#1608](https://github.com/ddalcu/mlx-serve/pull/1608)). Ergo's drafting checks for the end before keeping a draft, and the patch has a test for it.
+- **Updating from our first patch:** put the new `mlx-serve-ergo` folder on both Macs. An old server and a new one won't connect to each other. A comma between two cables' devices in `ergo.env` still works.

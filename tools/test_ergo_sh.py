@@ -49,6 +49,12 @@ class ErgoTest(unittest.TestCase):
         self.assertEqual(self.start("host", "agents", settings="CHUNK=1024\nDISK=30GB"), ("1024", "30GB"))
         self.assertEqual(self.start("host", "agents", settings="DISK="), ("2048", None))
 
+    def test_two_cables(self):
+        for devices in ("rdma_en3+rdma_en4", "rdma_en3,rdma_en4"):
+            self.start("host", settings=f"DEVICE={devices}")
+            words = (self.dir / "run" / "host.log").read_text().split()
+            self.assertEqual(words[words.index("--dist-device") + 1], "rdma_en3+rdma_en4")
+
     def test_solo(self):
         self.assertEqual(self.start("solo"), ("2048", None))
         self.assertEqual(self.start("solo", "agents"), ("2048", "40GB"))

@@ -10,7 +10,8 @@ MODELS=${MODELS:-$HERE/models}                   # holds ergo-3bit, this Mac's h
 DRAFTER=${DRAFTER-$HERE/ergo-dspark}             # the first Mac's; empty: no drafting
 case "${1:-}" in host | worker)
   LINK=${LINK:?set LINK in ergo.env: the first Mac\'s Thunderbolt address and a free port, as 10.0.1.1:7600}
-  DEVICE=${DEVICE:?set DEVICE in ergo.env: the Thunderbolt port\'s RDMA device, as rdma_en3 (ibv_devices lists them). Two cables: rdma_en3,rdma_en4}
+  DEVICE=${DEVICE:?set DEVICE in ergo.env: the Thunderbolt port\'s RDMA device, as rdma_en3 (ibv_devices lists them). Two cables: rdma_en3+rdma_en4}
+  DEVICE=$(echo "$DEVICE" | tr , +)               # older ergo.env files have a comma
 esac
 case "${1:-} ${2:-}" in
   "host agents" | "solo agents") CHUNK=${CHUNK:-2048} DISK=${DISK-40GB} ;; # ergo.env's own win

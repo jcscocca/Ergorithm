@@ -6,7 +6,7 @@
 - **Half of the experts' weights**, for writing, come from [Ciru's Ergo](https://huggingface.co/ciruai/M5-Ultra-512-CVQ-Amazon-Ergo-1.1T), which stores them so that zeros can be skipped. They're also about 3 bits.
 - **Draft model:** Amazon's DSpark drafter for Ergo, five layers, at 4 bits. [More on it](../DRAFTING.md).
 - **Machines:** two Mac Studios, M5 Ultra with 64 GPU cores and 256 GB each, macOS 27.2, two Thunderbolt 5 cables with RDMA (one works too). The GPU's wired-memory limit is raised to 248 GiB; the model uses about 227.
-- **Software:** [mlx-serve](https://github.com/ddalcu/mlx-serve) at `89fa01a9` with our patch.
+- **Software:** [mlx-serve](https://github.com/ddalcu/mlx-serve) at `v26.12.6` with our patch.
 - **Context:** 128K tokens, with the conversation's memory (KV) at half precision.
 - **How it's split:** each Mac holds 128 whole experts of every layer, and half of the attention, the shared expert and the output head.
 
