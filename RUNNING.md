@@ -170,7 +170,7 @@ It saves what that server is doing to a file in `~/ergo/run` and changes nothing
 ## Good to know
 
 - **Security:** while the Macs are connecting, the first one listens on its Thunderbolt address with no password. Use addresses that exist only on that cable. The server itself listens only on the first Mac; to reach it from elsewhere, use an SSH tunnel.
-- **Settings:** `ergo.sh` has the ones behind our numbers. If you change one, change it on both Macs. `DRAFTER=` (empty) in `ergo.env` turns drafting off.
+- **Settings:** `ergo.sh` has the ones behind our numbers. If you change one, change it on both Macs. If the Macs differ on a setting that changes what they send each other, the model won't load, and each lists its own values: the first in `~/ergo/run/host.log`, the second in its window. `DRAFTER=` (empty) in `ergo.env` turns drafting off.
 - **Four requests at once** is the most it takes. A fifth waits.
 - **Context:** 128K tokens. We tested four conversations of 102K to 119K at once.
 - **Memory:** about 227 GiB of GPU memory on each Mac, and up to 233 GiB with those four long conversations.
