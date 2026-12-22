@@ -1896,7 +1896,7 @@ index 00000000..2a38af3e
 +    try testing.expect(try it.next(testing.io) == null);
 +}
 diff --git a/src/engines/mlx/cluster/distributed.zig b/src/engines/mlx/cluster/distributed.zig
-index 08a87f60..685789c5 100644
+index 08a87f60..29253598 100644
 --- a/src/engines/mlx/cluster/distributed.zig
 +++ b/src/engines/mlx/cluster/distributed.zig
 @@ -13,6 +13,9 @@ const status = @import("../../../host/status.zig");
@@ -2151,14 +2151,11 @@ index 08a87f60..685789c5 100644
      /// Hands the stream around the pipeline ring (`0 -> 1 -> ... -> size-1 -> 0`) and returns the
      /// final output stream. Every worker's TCP bell rings before its RDMA hop; rank 1's header + tensor
      /// are chained async ahead of rank 0's receive from the last rank (`prevRank`).
-@@ -919,10 +991,19 @@ pub const Peer = struct {
+@@ -919,10 +991,16 @@ pub const Peer = struct {
                  switch (m[1]) {
                      NOT_FOUND => log.err("[dist] worker rank {d} has no model named {s} in its model folders\n", .{ k, self.model }),
                      MISMATCH => log.err("[dist] worker rank {d}'s copy of {s} is not the same model (quantization, revision or geometry)\n", .{ k, self.model }),
-+                    ERGO_SETTINGS_MISMATCH => {
-+                        var buf: [512]u8 = undefined;
-+                        log.err("[dist] worker rank {d}'s Ergo settings differ from this Mac's. The worker prints its own. Here: {s}\n", .{ k, ergo_balance.agreed(&buf) });
-+                    },
++                    ERGO_SETTINGS_MISMATCH => log.err("[dist] worker rank {d}'s Ergo settings differ from this Mac's, listed above; the worker prints its own\n", .{k}),
                      else => log.err("[dist] worker rank {d} failed to load its part of {s}\n", .{ k, self.model }),
                  }
                  return error.DistWorkerLoadFailed;
@@ -2171,7 +2168,7 @@ index 08a87f60..685789c5 100644
              self.remotes[k].resident_mib = @intCast(@max(m[2], 0));
              switch (self.mode) {
                  .pipeline => if (self.remote) |r|
-@@ -1007,6 +1088,9 @@ const ClusterState = struct {
+@@ -1007,6 +1085,9 @@ const ClusterState = struct {
      worker_us: std.atomic.Value(u32) = .init(0),
      /// Receives from the worker in progress on the inference thread (`queuedRecv`).
      recvs: std.atomic.Value(u32) = .init(0),
@@ -2181,7 +2178,7 @@ index 08a87f60..685789c5 100644
  };
  pub const cluster_shared = @import("../../../sdk/util/shared.zig").Shared(ClusterState, "cluster_state", .{}, @This());
  inline fn cluster() *ClusterState {
-@@ -1061,7 +1145,7 @@ pub fn propsJson(allocator: std.mem.Allocator) ![]u8 {
+@@ -1061,7 +1142,7 @@ pub fn propsJson(allocator: std.mem.Allocator) ![]u8 {
      const g = cluster().group orelse return allocator.dupe(u8, "");
      var mb: [64]u8 = undefined;
      return std.fmt.allocPrint(allocator, ",\"cluster\":{{\"mode\":\"{s}\",\"model\":{f},\"joined\":{},\"planned\":false,\"worker_ready\":false,\"worker_model\":\"{s}\",\"worker_gone\":{},\"size\":{d},\"missing_ranks\":\"{s}\",\"lost_rank\":{d}}}", .{
@@ -2190,7 +2187,7 @@ index 08a87f60..685789c5 100644
          missingRanks(cluster().bells_seen.load(.acquire), g.size, &mb), cluster().lost_rank.load(.acquire),
      });
  }
-@@ -1105,9 +1189,9 @@ fn clusterJson(allocator: std.mem.Allocator, p: *const Peer) ![]u8 {
+@@ -1105,9 +1186,9 @@ fn clusterJson(allocator: std.mem.Allocator, p: *const Peer) ![]u8 {
      const w = p.worker();
      const w1 = workerSpan(p, 1);
      return std.fmt.allocPrint(allocator, ",\"cluster\":{{\"mode\":\"{s}\",\"model\":{f},\"joined\":{},\"planned\":{},\"worker_ready\":{},\"layers\":{d},\"here\":[{d},{d}],\"worker\":[{d},{d}],\"expert_shards\":{d},\"worker_free_mib\":{d},\"worker_total_mib\":{d},\"exchanges\":{d},\"worker_name\":{f},\"worker_speed\":{d:.2},\"link_gbps\":{d:.1},\"last_job\":{f},\"split_rows\":[{d},{d}],\"worker_model\":\"{s}\",\"worker_gone\":{},\"size\":{d},\"lost_rank\":{d},\"workers\":[{s}]}}", .{
@@ -2203,7 +2200,7 @@ index 08a87f60..685789c5 100644
          workers.written(),
      });
  }
-@@ -1169,6 +1253,7 @@ pub fn release() void {
+@@ -1169,6 +1250,7 @@ pub fn release() void {
      // control message sent as if the model were still loaded would meet that plan's magic word.
      p.planned = false;
      p.ready = false;
@@ -2211,7 +2208,7 @@ index 08a87f60..685789c5 100644
      p.remote = null;
      p.shard = null;
      p.spans = @splat(.{ .start = 0, .end = 0, .total = 0 });
-@@ -1373,6 +1458,7 @@ fn planRows(model_dir: []const u8, hidden: i32, blocks: i32) !*Peer {
+@@ -1373,6 +1455,7 @@ fn planRows(model_dir: []const u8, hidden: i32, blocks: i32) !*Peer {
      const p = try join();
      if (!p.planned) {
          p.mode = .rows;
@@ -2219,17 +2216,23 @@ index 08a87f60..685789c5 100644
          const pl: Plan = .{ .mode = .rows, .span = .{ .start = 0, .end = @intCast(blocks), .total = @intCast(blocks) }, .hidden = hidden, .experts = 0 };
          p.plan_id = try pl.send(&p.link, model_dir);
          p.planned = true;
-@@ -1483,7 +1569,8 @@ fn plan(self: *Peer, config: *const model_mod.ModelConfig, model_dir: []const u8
+@@ -1483,7 +1566,14 @@ fn plan(self: *Peer, config: *const model_mod.ModelConfig, model_dir: []const u8
          return error.DistArchUnsupported;
      }
      const n = config.num_hidden_layers;
 -    const pl: Plan = .{ .mode = self.mode, .span = .{ .start = 0, .end = n, .total = n }, .hidden = @intCast(config.hidden_size), .experts = @intCast(config.num_experts) };
-+    self.ergo_settings = if (self.mode == .tensor and std.mem.eql(u8, config.model_type, "ergo")) ergo_balance.wire() else .{ 0, 0 };
++    self.ergo_settings = .{ 0, 0 };
++    if (self.mode == .tensor and std.mem.eql(u8, config.model_type, "ergo")) {
++        self.ergo_settings = ergo_balance.wire();
++        // Before the plan goes out: a worker that refuses it leaves, and this process ends with it.
++        var buf: [512]u8 = undefined;
++        log.info("[dist] the Ergo settings a worker must share: {s}\n", .{ergo_balance.agreed(&buf)});
++    }
 +    const pl: Plan = .{ .mode = self.mode, .span = .{ .start = 0, .end = n, .total = n }, .hidden = @intCast(config.hidden_size), .experts = @intCast(config.num_experts), .ergo_settings = self.ergo_settings };
      switch (self.mode) {
          .tensor => {
              self.shard = try tensorPlanShard(config, self.link.size);
-@@ -1524,6 +1611,7 @@ fn plan(self: *Peer, config: *const model_mod.ModelConfig, model_dir: []const u8
+@@ -1524,6 +1614,7 @@ fn plan(self: *Peer, config: *const model_mod.ModelConfig, model_dir: []const u8
  /// DeepSeek-V4.1: the worker takes a run of layers its share of the memory holds, cut where
  /// no layer reads another Mac's state (`deepseek_v41.pairRange`); the stream and mix cross twice.
  fn planDsv41(self: *Peer, config: *const model_mod.ModelConfig, model_dir: []const u8) !void {
@@ -2237,7 +2240,7 @@ index 08a87f60..685789c5 100644
      const n = config.num_hidden_layers;
      switch (self.mode) {
          .pipeline => {},
-@@ -1531,7 +1619,7 @@ fn planDsv41(self: *Peer, config: *const model_mod.ModelConfig, model_dir: []con
+@@ -1531,7 +1622,7 @@ fn planDsv41(self: *Peer, config: *const model_mod.ModelConfig, model_dir: []con
              const stages = dsv41DraftShard(cluster().group.?.io, config, model_dir);
              self.shard = .{ .rank = 0, .size = self.link.size, .stages = stages };
              log.info("[dist] tensor: every expert and attention head of {s} split across {d} Macs; DSpark {s}\n", .{ std.fs.path.basename(self.model), self.link.size, if (stages) "drafts on every rank" else "is off (turned off, or the pack ships no stages)" });
@@ -2246,7 +2249,7 @@ index 08a87f60..685789c5 100644
              self.plan_id = try pl.send(&self.link, model_dir);
              self.planned = true;
              cluster().tp_link = &self.link;
-@@ -1728,7 +1816,7 @@ fn dsv41TpLoad(id: u64, ids: []const u32, tensors: []const mlx.mlx_array) anyerr
+@@ -1728,7 +1819,7 @@ fn dsv41TpLoad(id: u64, ids: []const u32, tensors: []const mlx.mlx_array) anyerr
  fn dsv41TpSnap(op: dsv41_mod.SnapOp, a: u64, b: u64) void {
      const self = peer() orelse return;
      if (!self.ready) return;
@@ -2255,7 +2258,7 @@ index 08a87f60..685789c5 100644
  }
  
  /// A tensor step's header: its rows, position, flags, the state it advances and, for one row, the id itself.
-@@ -1848,7 +1936,7 @@ fn serveDsv41(io: std.Io, allocator: std.mem.Allocator, link: *const Link, dir:
+@@ -1848,7 +1939,7 @@ fn serveDsv41(io: std.Io, allocator: std.mem.Allocator, link: *const Link, dir:
      };
      defer w.deinit();
      const binding = config.plugin orelse return error.NotPluginServed;
@@ -2264,7 +2267,7 @@ index 08a87f60..685789c5 100644
          log.err("[dist] worker load failed: {s}\n", .{@errorName(err)});
          sendMsg(link, .{ MAGIC, LOAD_FAILED, 0, 0, 0, 0, 0, 0 }, 0) catch {};
          return err;
-@@ -2048,7 +2136,7 @@ fn checkHost(cfg: Config, mode: Mode) !void {
+@@ -2048,7 +2139,7 @@ fn checkHost(cfg: Config, mode: Mode) !void {
      }
      var buf: [1024]u8 = undefined;
      _ = deviceMatrixJson(cfg, &buf) catch |err| {
@@ -2273,7 +2276,7 @@ index 08a87f60..685789c5 100644
          return err;
      };
  }
-@@ -2072,6 +2160,7 @@ fn waitForWorker(io: std.Io, cfg: Config) void {
+@@ -2072,6 +2163,7 @@ fn waitForWorker(io: std.Io, cfg: Config) void {
          return;
      };
      cluster().joined.store(true, .release);
@@ -2281,7 +2284,7 @@ index 08a87f60..685789c5 100644
      log.info("[dist] {d} workers joined; they load their parts with {s}\n", .{ link.size - 1, std.fs.path.basename(cluster().group.?.model) });
      watchWorker(link);
  }
-@@ -2109,6 +2198,104 @@ fn exitWaitsForRecv(size: u32, mode: Mode) bool {
+@@ -2109,6 +2201,104 @@ fn exitWaitsForRecv(size: u32, mode: Mode) bool {
      return size == 2 and mode != .tensor;
  }
  
@@ -2386,7 +2389,7 @@ index 08a87f60..685789c5 100644
  fn watchWorker(link: *const Link) void {
      const lost = watchBells(link, &cluster().worker_us.raw);
      if (lost == 0 or cluster().stopping.load(.acquire)) return;
-@@ -2120,9 +2307,10 @@ fn watchWorker(link: *const Link) void {
+@@ -2120,9 +2310,10 @@ fn watchWorker(link: *const Link) void {
      // requests end by name and the process exits for the app (or a supervisor) to pair again.
      if (exitWaitsForRecv(link.size, if (cluster().group) |g| g.mode else .pipeline)) while (cluster().recvs.load(.acquire) == 0) crt.sleepMs(100);
      log.err("[dist] a step waits on worker rank {d}, which left; its requests end and this server exits\n", .{lost});
@@ -2398,7 +2401,7 @@ index 08a87f60..685789c5 100644
  }
  
  /// Right after the worker joins, over the bell connection (no MLX off the inference thread):
-@@ -2246,6 +2434,9 @@ pub fn cmdWorker(io: std.Io, allocator: std.mem.Allocator, args: []const []const
+@@ -2246,6 +2437,9 @@ pub fn cmdWorker(io: std.Io, allocator: std.mem.Allocator, args: []const []const
          return err;
      };
      defer link.deinit();
@@ -2408,7 +2411,7 @@ index 08a87f60..685789c5 100644
      var host_buf: [std.posix.HOST_NAME_MAX]u8 = undefined;
      const host = std.posix.gethostname(&host_buf) catch "mac";
      const short = host[0..@min(host.len, 64)];
-@@ -2254,8 +2445,8 @@ pub fn cmdWorker(io: std.Io, allocator: std.mem.Allocator, args: []const []const
+@@ -2254,8 +2448,8 @@ pub fn cmdWorker(io: std.Io, allocator: std.mem.Allocator, args: []const []const
          while (true) _ = try link.bells[0].wait();
      }
      log.info("[dist] worker: joined, waiting for the host to load a model\n", .{});
@@ -2419,7 +2422,7 @@ index 08a87f60..685789c5 100644
      // The host rings when it reads the hello, which it does when it first loads the model.
      _ = try link.bells[0].wait();
      try sendMsg(&link, Hello.here(short.len).msg(), 0);
-@@ -2267,7 +2458,7 @@ pub fn cmdWorker(io: std.Io, allocator: std.mem.Allocator, args: []const []const
+@@ -2267,7 +2461,7 @@ pub fn cmdWorker(io: std.Io, allocator: std.mem.Allocator, args: []const []const
      }
  }
  
@@ -2428,7 +2431,7 @@ index 08a87f60..685789c5 100644
  /// peeks, so the rings stay for `Bell.wait`.
  fn watchHost(b: Bell) void {
      var fds = [_]std.posix.pollfd{.{ .fd = b.fd, .events = std.posix.POLL.IN, .revents = 0 }};
-@@ -2290,7 +2481,7 @@ fn watchHost(b: Bell) void {
+@@ -2290,7 +2484,7 @@ fn watchHost(b: Bell) void {
      while (waited < 2000 and !cluster().stopping.load(.acquire)) : (waited += 20) crt.sleepMs(20);
      if (cluster().stopping.load(.acquire)) return;
      log.err("[dist] rank 0 left; this worker exits\n", .{});
@@ -2437,7 +2440,7 @@ index 08a87f60..685789c5 100644
  }
  
  /// One plan: finds and loads this Mac's part, then serves until rank 0 stops it (false) or
-@@ -2309,6 +2500,7 @@ fn servePlan(io: std.Io, allocator: std.mem.Allocator, link: *const Link, roots:
+@@ -2309,6 +2503,7 @@ fn servePlan(io: std.Io, allocator: std.mem.Allocator, link: *const Link, roots:
      if (idm[4] < 0 or idm[4] >= std.enums.values(dsv41_mod.TpSumMode).len) return error.DistBadMessage;
      pl.sum = @intCast(idm[4]);
      pl.head8 = idm[5] != 0;
@@ -2445,7 +2448,7 @@ index 08a87f60..685789c5 100644
      switch (pl.mode) {
          .pipeline => log.info("[dist] worker: {s} layers {d}..{d} of {d} (pipeline)\n", .{ name, pl.span.start, pl.span.end, pl.span.total }),
          .tensor => log.info("[dist] worker rank {d}: {s}, 1/{d} of every expert (tensor)\n", .{ link.rank, name, link.size }),
-@@ -2356,7 +2548,15 @@ fn servePlan(io: std.Io, allocator: std.mem.Allocator, link: *const Link, roots:
+@@ -2356,7 +2551,15 @@ fn servePlan(io: std.Io, allocator: std.mem.Allocator, link: *const Link, roots:
          log.err("[dist] worker: {s}\n", .{@errorName(err)});
          return err;
      };
@@ -2462,7 +2465,7 @@ index 08a87f60..685789c5 100644
          log.err("[dist] worker: {s}\n", .{@errorName(err)});
          return err;
      };
-@@ -2602,32 +2802,594 @@ pub fn makeDistOps(link: *const Link) abi.DistOps {
+@@ -2602,32 +2805,594 @@ pub fn makeDistOps(link: *const Link) abi.DistOps {
      };
  }
  
@@ -3063,7 +3066,7 @@ index 08a87f60..685789c5 100644
      const fail = struct {
          fn send(l: *const Link, code: i32) void {
              sendMsg(l, .{ MAGIC, code, 0, 0, 0, 0, 0, 0 }, 0) catch {};
-@@ -2658,27 +3420,112 @@ fn servePluginTensor(io: std.Io, allocator: std.mem.Allocator, link: *const Link
+@@ -2658,27 +3423,112 @@ fn servePluginTensor(io: std.Io, allocator: std.mem.Allocator, link: *const Link
          const n_lay = layout_fn(&b_cfg.parsed, null, &layout_buf, layout_buf.len);
          if (n_lay > 0) cache_layers = n_lay;
      }
@@ -3185,7 +3188,7 @@ index 08a87f60..685789c5 100644
              OP_PLUGIN_TP => {
                  if (m[1] <= 0 or m[2] < 0 or m[3] < 0) return error.DistBadMessage;
                  const rows: u32 = @intCast(m[1]);
-@@ -2699,27 +3546,38 @@ fn servePluginTensor(io: std.Io, allocator: std.mem.Allocator, link: *const Link
+@@ -2699,27 +3549,38 @@ fn servePluginTensor(io: std.Io, allocator: std.mem.Allocator, link: *const Link
                      for (0..rows) |i| tok_buf.items[i] = @intCast(raw_ids[i]);
                  }
  
@@ -3240,7 +3243,7 @@ index 08a87f60..685789c5 100644
                      .logits = logits_mode,
                      .want_hidden = logits_mode == .none,
                      .rows = rows,
-@@ -2728,7 +3586,7 @@ fn servePluginTensor(io: std.Io, allocator: std.mem.Allocator, link: *const Link
+@@ -2728,7 +3589,7 @@ fn servePluginTensor(io: std.Io, allocator: std.mem.Allocator, link: *const Link
                      .positions = .of(&positions),
                      .caches = .of(&handles),
                      .cache_ops = &cache_ops.ops,
@@ -3249,7 +3252,7 @@ index 08a87f60..685789c5 100644
                  };
                  var out: abi.ForwardOut = .{};
                  const v = bound.table.forward(bound.model, &f, &out);
-@@ -2744,14 +3602,18 @@ fn servePluginTensor(io: std.Io, allocator: std.mem.Allocator, link: *const Link
+@@ -2744,14 +3605,18 @@ fn servePluginTensor(io: std.Io, allocator: std.mem.Allocator, link: *const Link
                      if (out.hidden.ctx != null) _ = mlx.mlx_array_free(.{ .ctx = out.hidden.ctx });
                      if (out.draft_probs.ctx != null) _ = mlx.mlx_array_free(.{ .ctx = out.draft_probs.ctx });
                  }
@@ -3271,7 +3274,7 @@ index 08a87f60..685789c5 100644
              },
              else => return error.DistBadMessage,
          }
-@@ -2816,6 +3678,9 @@ fn load(io: std.Io, allocator: std.mem.Allocator, dir: []const u8, config: *mode
+@@ -2816,6 +3681,9 @@ fn load(io: std.Io, allocator: std.mem.Allocator, dir: []const u8, config: *mode
  }
  
  fn evalOne(a: mlx.mlx_array) !void {
@@ -3281,7 +3284,7 @@ index 08a87f60..685789c5 100644
      try mlx.check(mlx.mlx_array_eval(a));
  }
  
-@@ -3255,6 +4120,16 @@ test "deviceMatrixJson: each row names the local device, the diagonal is null" {
+@@ -3255,6 +4123,16 @@ test "deviceMatrixJson: each row names the local device, the diagonal is null" {
      try std.testing.expectEqualStrings("[[null,\"rdma_en1\"],[\"rdma_en1\",null]]", j);
  }
  
