@@ -1,6 +1,6 @@
 #!/bin/sh
 # Ergo at 3 bits across two Macs. ergo.sh host (the first Mac) | worker (the second) | ask "<question>" | status | dump | stop
-# On one 512 GB Mac: ergo.sh solo, in place of host and worker. Nobody has run that yet.
+# On one 512 GB Mac: ergo.sh solo, in place of host and worker. Nobody has run that yet. For several agents at once: host agents, or solo agents.
 # Settings: ergo.env beside this file, or the environment. Stop the host first, then the worker: RUNNING.md says why.
 set -u
 HERE=$(cd "$(dirname "$0")" && pwd)
@@ -11,6 +11,10 @@ DRAFTER=${DRAFTER-$HERE/ergo-dspark}             # the first Mac's; empty: no dr
 case "${1:-}" in host | worker)
   LINK=${LINK:?set LINK in ergo.env: the first Mac\'s Thunderbolt address and a free port, as 10.0.1.1:7600}
   DEVICE=${DEVICE:?set DEVICE in ergo.env: the Thunderbolt port\'s RDMA device, as rdma_en3 (ibv_devices lists them). Two cables: rdma_en3,rdma_en4}
+esac
+case "${1:-} ${2:-}" in
+  "host agents" | "solo agents") CHUNK=${CHUNK:-2048} DISK=${DISK-40GB} ;; # ergo.env's own win
+  "host "?* | "solo "?*) echo "ergo.sh $1 takes only: agents" >&2; exit 2 ;;
 esac
 PORT=${PORT:-8091}
 NAME=ergo-3bit
@@ -26,7 +30,7 @@ export ERGO_HEAD_FEW="${ERGO_HEAD_FEW-tensor}" ERGO_DSPARK_MAX="${ERGO_DSPARK_MA
 if [ "${1:-}" = solo ]; then
   CHUNK=2048 POOL=2147483648
 else
-  CHUNK=${CHUNK:-4096} POOL=6442450944              # CHUNK=2048 in ergo.env for several agents: RUNNING.md
+  CHUNK=${CHUNK:-4096} POOL=6442450944              # how much of a prompt is read at a time
   on GATHER_ROWS TP_COPY SHARED_BALANCE FUSE_SUM_PACK PROMPT_SUM_OVERLAP
   export ERGO_PROMPT_SUM_BITS="${ERGO_PROMPT_SUM_BITS-12}" ERGO_VERIFY_SUM_BITS="${ERGO_VERIFY_SUM_BITS-12}" ERGO_BALANCE_SHARED_NS="${ERGO_BALANCE_SHARED_NS-100000}"
 fi
